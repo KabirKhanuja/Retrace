@@ -14,6 +14,16 @@ extension SignalKindX on SignalKind {
         SignalKind.message => 'Message',
       };
 
+  String get short => switch (this) {
+        SignalKind.photo => 'Photos',
+        SignalKind.screenshot => 'Screens',
+        SignalKind.voice => 'Voice',
+        SignalKind.calendar => 'Calendar',
+        SignalKind.location => 'Places',
+        SignalKind.document => 'Files',
+        SignalKind.message => 'Chats',
+      };
+
   String get plural => switch (this) {
         SignalKind.photo => 'Photos',
         SignalKind.screenshot => 'Screenshots',
@@ -115,6 +125,7 @@ class Signal {
     this.detail,
     this.altTime,
     this.altTimeSource,
+    this.mediaPath,
   });
 
   final String id;
@@ -142,6 +153,9 @@ class Signal {
   /// File name or export the signal came from.
   final String origin;
 
+  /// Local path to the photo/screenshot, for thumbnails. Never uploaded.
+  final String? mediaPath;
+
   bool get isInterval => end != null;
 
   Signal copyWith({DateTime? time, DateTime? altTime}) => Signal(
@@ -157,6 +171,7 @@ class Signal {
         altTime: altTime ?? this.altTime,
         altTimeSource: altTimeSource,
         origin: origin,
+        mediaPath: mediaPath,
       );
 
   Map<String, dynamic> toJson() => {
@@ -172,6 +187,7 @@ class Signal {
         if (altTime != null) 'altTime': altTime!.toIso8601String(),
         if (altTimeSource != null) 'altTimeSource': altTimeSource!.name,
         'origin': origin,
+        if (mediaPath != null) 'mediaPath': mediaPath,
       };
 
   factory Signal.fromJson(Map<String, dynamic> j) => Signal(
@@ -189,5 +205,6 @@ class Signal {
             ? null
             : TimeSource.values.byName(j['altTimeSource'] as String),
         origin: j['origin'] as String,
+        mediaPath: j['mediaPath'] as String?,
       );
 }

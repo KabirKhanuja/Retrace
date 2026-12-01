@@ -1,0 +1,176 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../ingest/importers.dart';
+import '../ingest/sample_day.dart';
+import '../main.dart';
+import '../model/signal.dart';
+import '../theme/tokens.dart';
+import 'voice_note_sheet.dart';
+import 'widgets/kit.dart';
+
+class SourcesScreen extends StatelessWidget {
+  const SourcesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final h = Hue.of(context);
+    final im = Importers(state);
+    final by = state.byKind;
+
+    Future<void> report(Future<int?> job, String what) async {
+      final n = await job;
+      if (!context.mounted || n == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(n == 0 ? 'No new $what found.' : 'Added $n $what.')));
+    }
+
+    Future<void> scanPhotos() async {
+      final now = state.clock();
+      final day = await showDatePicker(
+        context: context,
+        firstDate: DateTime(now.year - 5),
+        lastDate: now,
+        initialDate: SampleDay.dayFor(now),
+        helpText: 'Scan photos from',
+      );
+      if (day != null) await report(im.photosForDay(day), 'photos');
+    }
+
+    Future<void> chat() async {
+      final c = TextEditingController();
+      final me = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Your name in the chat'),
+          content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(hintText: 'As it appears in the export')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Choose file')),
+          ],
+        ),
+      );
+      if (me != null) await report(im.chatExport(me: me.isEmpty ? null : me), 'messages');
+    }
+
+    final rows = <(SignalKind, String, String, VoidCallback?)>[
+      (SignalKind.photo, 'Camera roll, with time and place', 'Scan', scanPhotos),
+      (SignalKind.screenshot, 'Found when photos are scanned', '', null),
+      (SignalKind.voice, 'Dictate what is happening', 'Record', () => showVoiceNoteSheet(context, state)),
+      (SignalKind.calendar, '.ics export from any calendar', 'Import', () => report(im.calendarFile(), 'events')),
+      (SignalKind.location, 'Google Maps Timeline export', 'Import', () => report(im.locationHistory(), 'location records')),
+      (SignalKind.message, 'WhatsApp "Export chat" file', 'Import', chat),
+      (SignalKind.document, 'Any file, dated by when it was saved', 'Add', () => report(im.documents(), 'documents')),
+    ];
+
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.tabClearance),
+        children: [
+          Text('${state.signals.length} signals', style: Txt.caption(c: h.muted)),
+          Text('Sources', style: Txt.title(c: h.ink)),
+          const SizedBox(height: Space.x4),
+          if (state.busy != null) ...[
+            const LinearProgressIndicator(minHeight: 3),
+            const SizedBox(height: Space.x1),
+            Text('${state.busy} in progress', style: Txt.caption(c: h.muted)),
+            const SizedBox(height: Space.x3),
+          ],
+          if (state.lastError != null) ...[
+            Material(
+              color: Brand.orange.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(Radii.tile),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(Space.x3, Space.x2, Space.x1, Space.x2),
+                child: Row(children: [
+                  Expanded(child: Text(state.lastError!, style: Txt.caption(c: h.ink))),
+                  IconButton(tooltip: 'Dismiss', onPressed: state.dismissError, icon: Icon(Icons.close_rounded, color: h.muted, size: 18)),
+                ]),
+              ),
+            ),
+            const SizedBox(height: Space.x3),
+          ],
+          Group(children: [
+            for (final (kind, hint, action, onTap) in rows)
+              _SourceRow(kind: kind, hint: hint, signals: by[kind]!, action: action, onTap: state.busy == null ? onTap : null),
+          ]),
+          const SizedBox(height: Space.x3),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.x1),
+            child: Text(
+              'Everything is read and stored on this phone. The optional Gemini summary sends only the finished timeline as text.',
+              style: Txt.caption(c: h.muted),
+            ),
+          ),
+          const SizedBox(height: Space.x4),
+          if (state.signals.isEmpty)
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Brand.orange, foregroundColor: Colors.white),
+              onPressed: () => report(state.run('Sample day', state.loadSampleDay), 'sample signals'),
+              child: const Text('Load sample day'),
+            )
+          else
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(foregroundColor: h.conflictInk),
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Delete all signals?'),
+                    content: const Text('This removes everything Retrace has stored on this phone. Your original photos and files are not touched.'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                      TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+                    ],
+                  ),
+                );
+                if (ok == true) await state.clear();
+              },
+              child: const Text('Delete all signals'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SourceRow extends StatelessWidget {
+  const _SourceRow({required this.kind, required this.hint, required this.signals, required this.action, this.onTap});
+  final SignalKind kind;
+  final String hint;
+  final List<Signal> signals;
+  final String action;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final f = DateFormat('d MMM');
+    String sub = hint;
+    if (signals.isNotEmpty) {
+      final a = f.format(signals.first.time), b = f.format(signals.last.time);
+      sub = '${signals.length} from ${a == b ? a : '$a to $b'}';
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: 12),
+      child: Row(
+        children: [
+          KindTile(kind, size: 40),
+          const SizedBox(width: Space.x3 - 4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(kind.plural, style: Txt.body(c: h.ink)),
+                Text(sub, style: Txt.caption(c: h.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
+              ],
+            ),
+          ),
+          if (onTap != null && action.isNotEmpty)
+            TextButton(onPressed: onTap, child: Text(action)),
+        ],
+      ),
+    );
+  }
+}

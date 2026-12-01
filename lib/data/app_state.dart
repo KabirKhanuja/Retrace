@@ -2,11 +2,25 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ThemeMode, Brightness;
 import 'package:path_provider/path_provider.dart';
 
+import '../engine/engine.dart';
 import '../engine/place_book.dart';
 import '../ingest/sample_day.dart';
+import '../model/reconstruction.dart';
 import '../model/signal.dart';
+
+class _Job {
+  const _Job(this.question, this.signals, this.places, this.now);
+  final String question;
+  final List<Signal> signals;
+  final List<NamedPlace> places;
+  final DateTime now;
+}
+
+Reconstruction _reconstruct(_Job j) =>
+    Engine(PlaceBook(List.of(j.places))).answer(j.question, j.signals, now: j.now);
 
 /// Holds every ingested signal and the on-device place book.
 /// Persists to a single JSON file in the app's private documents folder.
@@ -18,6 +32,13 @@ class AppState extends ChangeNotifier {
   final PlaceBook places = PlaceBook();
 
   bool ready = false;
+  ThemeMode themeMode = ThemeMode.system;
+
+  /// The last question and its reconstruction (shown on the Timeline tab).
+  String? question;
+  Reconstruction? current;
+  bool reconstructing = false;
+  Object? reconstructError;
   String? busy; // what is being imported right now
   String? lastError;
 
@@ -86,7 +107,31 @@ class AppState extends ChangeNotifier {
 
   Future<int> loadSampleDay() {
     SampleDay.places.forEach(places.add);
-    return add(SampleDay.build(DateTime.now()));
+    return add(SampleDay.build(clock()));
+  }
+
+  /// Clock override for tests and screenshots.
+  DateTime Function() clock = DateTime.now;
+
+  Future<void> ask(String q) async {
+    question = q;
+    reconstructing = true;
+    reconstructError = null;
+    notifyListeners();
+    try {
+      current = await compute(_reconstruct, _Job(q, List.of(signals), List.of(places.places), clock()));
+    } catch (e) {
+      reconstructError = e;
+      current = null;
+    } finally {
+      reconstructing = false;
+      notifyListeners();
+    }
+  }
+
+  void cycleTheme(Brightness now) {
+    themeMode = now == Brightness.dark ? ThemeMode.light : ThemeMode.dark;
+    notifyListeners();
   }
 
   void dismissError() {
@@ -97,6 +142,8 @@ class AppState extends ChangeNotifier {
   Future<void> clear() async {
     signals.clear();
     places.places.clear();
+    current = null;
+    question = null;
     await _save();
     notifyListeners();
   }

@@ -4,7 +4,6 @@ import 'package:speech_to_text/speech_to_text.dart';
 import '../data/app_state.dart';
 import '../model/signal.dart';
 import '../theme/tokens.dart';
-import 'widgets/common.dart';
 
 Future<void> showVoiceNoteSheet(BuildContext context, AppState state) => showModalBottomSheet(
       context: context,
@@ -106,15 +105,14 @@ class _VoiceNoteSheetState extends State<_VoiceNoteSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final l = Ledger.of(context);
-    final t = Theme.of(context).textTheme;
+    final h = Hue.of(context);
     return Padding(
-      padding: EdgeInsets.fromLTRB(Space.x4, 0, Space.x4, Space.x5 + MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x5 + MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionLabel('Voice note', trailing: phase == _Rec.listening ? 'LISTENING' : null),
+          Text(phase == _Rec.listening ? 'Listening' : 'Voice note', style: Txt.caption(c: phase == _Rec.listening ? Brand.orange : h.muted)),
           const SizedBox(height: Space.x2),
           Text(
             switch (phase) {
@@ -124,7 +122,7 @@ class _VoiceNoteSheetState extends State<_VoiceNoteSheet> {
               _Rec.listening => 'Listening.',
               _Rec.done => 'Save this note?',
             },
-            style: t.headlineSmall,
+            style: Txt.title(c: h.ink),
           ),
           const SizedBox(height: Space.x2),
           ConstrainedBox(
@@ -134,14 +132,14 @@ class _VoiceNoteSheetState extends State<_VoiceNoteSheet> {
                   ? 'The transcript and the time you started become one signal on your timeline.'
                   : '"$transcript"',
               style: transcript.isEmpty
-                  ? t.bodyMedium?.copyWith(color: l.muted)
-                  : Fonts.serif(18, weight: 420, height: 1.45, italic: true).copyWith(color: l.ink),
+                  ? Txt.bodyRegular(c: h.muted)
+                  : Txt.s(18, w: 520, h: 1.45, c: h.ink),
             ),
           ),
           if (phase == _Rec.listening) const LinearProgressIndicator(minHeight: 2),
           if (problem != null) ...[
             const SizedBox(height: Space.x2),
-            Notice(message: problem!),
+            Text(problem!, style: Txt.caption(c: h.conflictInk)),
           ],
           const SizedBox(height: Space.x3),
           switch (phase) {
@@ -150,6 +148,7 @@ class _VoiceNoteSheetState extends State<_VoiceNoteSheet> {
                 child: const Text('Close'),
               ),
             _Rec.idle => FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: Brand.orange, foregroundColor: Colors.white),
                 onPressed: _start,
                 icon: const Icon(Icons.mic_none_rounded),
                 label: const Text('Start'),

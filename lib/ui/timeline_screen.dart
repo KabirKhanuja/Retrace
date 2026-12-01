@@ -1,0 +1,295 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../engine/engine.dart';
+import '../engine/narrator.dart';
+import '../main.dart';
+import '../model/reconstruction.dart';
+import '../theme/tokens.dart';
+import 'widgets/kit.dart';
+import 'widgets/story_cards.dart';
+import 'widgets/timeline_list.dart';
+
+const _geminiKey = String.fromEnvironment('GEMINI_API_KEY');
+const _geminiModel = String.fromEnvironment('GEMINI_MODEL', defaultValue: 'gemini-2.5-flash');
+
+class TimelineScreen extends StatefulWidget {
+  const TimelineScreen({super.key, required this.onAskTab, required this.onSources});
+  final VoidCallback onAskTab;
+  final VoidCallback onSources;
+
+  @override
+  State<TimelineScreen> createState() => _TimelineScreenState();
+}
+
+class _TimelineScreenState extends State<TimelineScreen> {
+  Filter filter = Filter.all;
+  Reconstruction? shownFor;
+  String? cloudSummary;
+  bool cloudLoading = false;
+  String? cloudError;
+
+  Future<void> _cloud(Reconstruction r) async {
+    setState(() {
+      cloudLoading = true;
+      cloudError = null;
+    });
+    try {
+      final t = await GeminiNarrator(apiKey: _geminiKey, model: _geminiModel).summarize(r);
+      if (mounted) setState(() => cloudSummary = t);
+    } catch (e) {
+      if (mounted) setState(() => cloudError = 'Gemini could not be reached. The on-device summary is shown.');
+    } finally {
+      if (mounted) setState(() => cloudLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final h = Hue.of(context);
+    final r = state.current;
+    if (!identical(r, shownFor)) {
+      shownFor = r;
+      filter = Filter.all;
+      cloudSummary = null;
+      cloudError = null;
+    }
+
+    final Widget body;
+    if (state.reconstructing) {
+      body = _Message(
+        title: 'Retracing…',
+        text: 'Aligning clocks, grouping events and checking for conflicts.',
+        child: const Padding(padding: EdgeInsets.only(top: Space.x3), child: LinearProgressIndicator(minHeight: 3)),
+      );
+    } else if (state.reconstructError != null) {
+      body = _Message(
+        title: 'Something went wrong',
+        text: '${state.reconstructError}',
+        child: FilledButton(onPressed: () => state.ask(state.question!), child: const Text('Try again')),
+      );
+    } else if (r == null) {
+      body = _Message(
+        title: 'Nothing retraced yet',
+        text: 'Ask about a moment and its timeline appears here.',
+        child: FilledButton(onPressed: widget.onAskTab, child: const Text('Ask a question')),
+      );
+    } else if (r.isEmpty) {
+      body = _Message(
+        title: 'Nothing on file for ${DateFormat('EEEE d MMMM').format(r.from)}',
+        text: 'Retrace only shows what it can find. Add photos, a calendar or location history that covers this day.',
+        child: FilledButton(onPressed: widget.onSources, child: const Text('Add sources')),
+      );
+    } else {
+      return _content(context, r);
+    }
+
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.tabClearance),
+        children: [
+          Text('Timeline', style: Txt.caption(c: h.muted)),
+          const SizedBox(height: Space.x5),
+          body,
+        ],
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context, Reconstruction r) {
+    final state = AppScope.read(context);
+    final h = Hue.of(context);
+    final parsed = Engine.interpret(r.query, now: state.clock());
+    final items = buildItems(r, filter);
+    final summary = cloudSummary ?? LocalNarrator.describe(r);
+
+    return SafeArea(
+      bottom: false,
+      child: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, 0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(DateFormat('EEE d MMM').format(r.from), style: Txt.caption(c: h.muted)),
+                        const SizedBox(height: 2),
+                        Text(r.focusTitle ?? 'Your day', style: Txt.title(c: h.ink), maxLines: 2),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: Space.x2),
+                  CircleBtn(icon: Icons.edit_outlined, tooltip: 'Ask something else', onTap: widget.onAskTab),
+                ],
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x3),
+              child: Text(
+                r.focusTitle != null
+                    ? 'Matched to your calendar for ${parsed.dateReading}'
+                    : 'Read as ${parsed.dateReading}',
+                style: Txt.caption(c: h.muted),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: StoryCarousel(r: r, onConflict: (x) => showConflictSheet(context, x, r)),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, 0),
+              child: _Summary(
+                text: summary,
+                cloud: cloudSummary != null,
+                loading: cloudLoading,
+                error: cloudError,
+                onCloud: _geminiKey.isEmpty || cloudSummary != null ? null : () => _cloud(r),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, Space.x1),
+              child: Segmented<Filter>(
+                value: filter,
+                onChanged: (f) => setState(() => filter = f),
+                items: [
+                  (value: Filter.all, label: 'All', count: r.entries.length, tone: null),
+                  (value: Filter.evidence, label: 'Evidence', count: r.count(EntryBasis.evidence), tone: h.evidence),
+                  (value: Filter.inferred, label: 'Inferred', count: r.count(EntryBasis.inferred), tone: h.inferredInk),
+                  (value: Filter.conflicts, label: 'Conflicts', count: r.contradictions.length, tone: h.conflictInk),
+                ],
+              ),
+            ),
+          ),
+          if (filter != Filter.all) const SliverToBoxAdapter(child: SizedBox(height: Space.x3)),
+          if (items.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(Space.page),
+                child: Text(
+                  filter == Filter.conflicts ? 'No conflicts. Every source agrees.' : 'Nothing in this view.',
+                  style: Txt.bodyRegular(c: h.muted),
+                ),
+              ),
+            ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.tabClearance),
+            sliver: SliverList.builder(
+              itemCount: items.length,
+              itemBuilder: (context, i) => switch (items[i]) {
+                HeaderItem(:final c) => HeaderRow(c),
+                EntryItem(:final e) =>
+                  EntryRow(e, r: r, onTap: () => showEntrySheet(context, e, r, AppScope.read(context).places)),
+                ConflictItem(:final x) => ConflictRow(x, onTap: () => showConflictSheet(context, x, r)),
+                GapItem(:final g) => GapRow(g),
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Summary extends StatefulWidget {
+  const _Summary({required this.text, required this.cloud, required this.loading, this.error, this.onCloud});
+  final String text;
+  final bool cloud;
+  final bool loading;
+  final String? error;
+  final VoidCallback? onCloud;
+
+  @override
+  State<_Summary> createState() => _SummaryState();
+}
+
+class _SummaryState extends State<_Summary> {
+  bool open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final w = widget;
+    final text = w.text, cloud = w.cloud, loading = w.loading, error = w.error, onCloud = w.onCloud;
+    return Group(
+      padding: const EdgeInsets.fromLTRB(Space.x3, Space.x3, Space.x3, Space.x1),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Icon(cloud ? Icons.cloud_outlined : Icons.phone_iphone_rounded, size: 16, color: h.muted),
+              const SizedBox(width: 6),
+              Text(cloud ? 'Summary by Gemini' : 'Summary, on this phone', style: Txt.caption(c: h.muted)),
+            ]),
+            const SizedBox(height: Space.x2),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: Text(text, style: Txt.bodyRegular(c: h.ink), maxLines: open ? null : 3, overflow: open ? null : TextOverflow.ellipsis),
+            ),
+            Row(children: [
+              TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 40)),
+                onPressed: () => setState(() => open = !open),
+                child: Text(open ? 'Less' : 'More'),
+              ),
+              const Spacer(),
+              if (onCloud != null && !loading)
+                TextButton.icon(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 40)),
+                  onPressed: onCloud,
+                  icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                  label: const Text('Rewrite with Gemini'),
+                ),
+            ]),
+            if (loading) ...[
+              const SizedBox(height: Space.x3),
+              const LinearProgressIndicator(minHeight: 3),
+              const SizedBox(height: Space.x1),
+              Text('Sending the timeline as text. Photos and audio stay here.', style: Txt.caption(c: h.muted)),
+            ],
+            if (error != null) ...[
+              const SizedBox(height: Space.x2),
+              Text(error, style: Txt.caption(c: h.conflictInk)),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Message extends StatelessWidget {
+  const _Message({required this.title, required this.text, required this.child});
+  final String title;
+  final String text;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Txt.title(c: h.ink)),
+        const SizedBox(height: Space.x2),
+        Text(text, style: Txt.bodyRegular(c: h.muted)),
+        const SizedBox(height: Space.x4),
+        child,
+      ],
+    );
+  }
+}

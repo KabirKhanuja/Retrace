@@ -49,6 +49,7 @@ class Contradiction {
     required this.kind,
     required this.time,
     required this.title,
+    required this.headline,
     required this.explanation,
     required this.resolution,
     required this.signalIds,
@@ -58,6 +59,9 @@ class Contradiction {
   final ContradictionKind kind;
   final DateTime time;
   final String title;
+
+  /// One line for a story card, e.g. "Calendar said VIT Pune. GPS said FC Road."
+  final String headline;
   final String explanation;
   final String resolution;
   final List<String> signalIds;

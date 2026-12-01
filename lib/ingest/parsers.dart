@@ -179,6 +179,7 @@ class Parsers {
     DateTime? libraryTime,
     GeoPoint? libraryGeo,
     String? folder,
+    String? mediaPath,
   }) async {
     Map<String, IfdTag> tags = const {};
     try {
@@ -217,6 +218,7 @@ class Parsers {
       altTime: src == TimeSource.mediaStore ? null : libraryTime,
       altTimeSource: src == TimeSource.mediaStore || libraryTime == null ? null : TimeSource.mediaStore,
       origin: name,
+      mediaPath: mediaPath,
     );
   }
 

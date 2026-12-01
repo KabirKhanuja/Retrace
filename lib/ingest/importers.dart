@@ -43,6 +43,7 @@ class Importers {
             libraryTime: a.createDateTime,
             libraryGeo: geo,
             folder: a.relativePath,
+            mediaPath: file.path,
           );
           if (s != null) out.add(s);
         }

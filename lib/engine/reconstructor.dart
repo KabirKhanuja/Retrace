@@ -185,6 +185,7 @@ class Reconstructor {
             kind: ContradictionKind.location,
             time: at,
             title: 'Calendar and location disagree',
+            headline: 'Calendar said ${place.name}. Location said ${places.describe(s.geo!)}.',
             explanation:
                 '"${c.title}" was planned at ${c.place}, ${hm(c.time)}–${hm(c.end!)}. ${s.kind.label} at ${hm(at)} puts you ${_km(d)} away, ${places.describe(s.geo!)}.',
             resolution:
@@ -235,6 +236,7 @@ class Reconstructor {
           kind: ContradictionKind.travel,
           time: c.start,
           title: 'Impossible travel',
+          headline: '${_km(dist)} in $mins min does not add up.',
           explanation:
               'Signals at ${hm(prev.end)} (${prev.place}) and ${hm(c.start)} (${c.place}) are ${_km(dist)} apart, $mins min. That needs ${kmh.isFinite ? kmh.round() : '∞'} km/h.',
           resolution: 'One of these clocks is probably wrong. Both are kept and marked contested.',
@@ -339,6 +341,7 @@ class Reconstructor {
         kind: ContradictionKind.clock,
         time: alt,
         title: 'Two clocks disagree',
+        headline: 'A camera clock was ${_dur(abs)} off. Fixed.',
         explanation:
             '${s.origin}: ${s.timeSource.label} says ${hm(s.time)}, ${altSrc.label} says ${hm(alt)}. The difference is exactly ${_dur(abs)}, which is a time-zone offset.',
         resolution:
@@ -356,6 +359,7 @@ class Reconstructor {
       kind: ContradictionKind.clock,
       time: keepPrimary ? s.time : alt,
       title: 'Two clocks disagree',
+      headline: 'Two clocks on ${s.origin} disagree by ${_dur(abs)}.',
       explanation:
           '${s.origin}: ${s.timeSource.label} says ${hm(s.time)}, ${altSrc.label} says ${hm(alt)} (${_dur(abs)} apart).',
       resolution:

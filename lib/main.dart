@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'data/app_state.dart';
 import 'theme/app_theme.dart';
-import 'ui/home_screen.dart';
+import 'ui/shell.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,12 +20,16 @@ class RetraceApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppScope(
       state: state,
-      child: MaterialApp(
-        title: 'Retrace',
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(Brightness.light),
-        darkTheme: buildTheme(Brightness.dark),
-        home: const HomeScreen(),
+      child: ListenableBuilder(
+        listenable: state,
+        builder: (_, _) => MaterialApp(
+          title: 'Retrace',
+          debugShowCheckedModeBanner: false,
+          themeMode: state.themeMode,
+          theme: buildTheme(Brightness.light),
+          darkTheme: buildTheme(Brightness.dark),
+          home: const AppShell(),
+        ),
       ),
     );
   }

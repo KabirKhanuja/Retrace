@@ -1,7 +1,6 @@
-
 import 'package:flutter/material.dart';
 
-/// 8 px rhythm. Use these, never raw numbers, for padding and gaps.
+/// 8 px rhythm.
 abstract final class Space {
   static const double x1 = 4;
   static const double x2 = 8;
@@ -10,130 +9,125 @@ abstract final class Space {
   static const double x5 = 32;
   static const double x6 = 48;
   static const double x7 = 64;
+  static const double page = 20;
 
-  /// Reading measure for body copy (~60–70 characters at 15 px).
-  static const double measure = 640;
-
-  static double gutter(double width) => width >= 600 ? x5 : x3;
+  /// Bottom padding so content clears the floating tab bar.
+  static const double tabClearance = 112;
 }
 
-/// Ledger palette: one paper surface, one secondary surface, one ink, and
-/// two accents with a fixed meaning: cobalt = action/evidence focus,
-/// ochre = inference. Red is reserved for conflicts.
+abstract final class Radii {
+  static const double card = 28;
+  static const double tile = 16;
+  static const double row = 20;
+}
+
+/// Brand palette (colorhunt 16115e-3730aa-ff653f-ffc85c), with fixed meanings:
+/// indigo = evidence and actions, yellow = inference, orange = conflict,
+/// navy = ink and the night surface.
+abstract final class Brand {
+  static const navy = Color(0xFF16115E);
+  static const indigo = Color(0xFF3730AA);
+  static const orange = Color(0xFFFF653F);
+  static const yellow = Color(0xFFFFC85C);
+}
+
 @immutable
-class Ledger extends ThemeExtension<Ledger> {
-  const Ledger({
-    required this.paper,
-    required this.paper2,
+class Hue extends ThemeExtension<Hue> {
+  const Hue({
+    required this.bg,
+    required this.surface,
+    required this.surface2,
     required this.ink,
     required this.muted,
     required this.line,
-    required this.cobalt,
-    required this.ochre,
-    required this.conflict,
+    required this.evidence,
+    required this.inferredInk,
+    required this.conflictInk,
+    required this.tabBar,
   });
 
-  final Color paper;
-  final Color paper2;
+  final Color bg;
+  final Color surface;
+  final Color surface2;
   final Color ink;
   final Color muted;
   final Color line;
-  final Color cobalt;
-  final Color ochre;
-  final Color conflict;
 
-  static const light = Ledger(
-    paper: Color(0xFFF7F5F0),
-    paper2: Color(0xFFEDEAE2),
-    ink: Color(0xFF161614),
-    muted: Color(0xFF5C5952),
-    line: Color(0xFFD6D2C7),
-    cobalt: Color(0xFF2443C4),
-    ochre: Color(0xFF9A4F12),
-    conflict: Color(0xFFB3261E),
+  /// Evidence colour for marks and text (indigo, lifted in dark mode).
+  final Color evidence;
+
+  /// Readable text colours for inference and conflict on [surface].
+  final Color inferredInk;
+  final Color conflictInk;
+  final Color tabBar;
+
+  static const light = Hue(
+    bg: Color(0xFFF5F4FA),
+    surface: Color(0xFFFFFFFF),
+    surface2: Color(0xFFECEBF5),
+    ink: Brand.navy,
+    muted: Color(0xFF6B6790),
+    line: Color(0xFFE3E1EE),
+    evidence: Brand.indigo,
+    inferredInk: Color(0xFF9A6200),
+    conflictInk: Color(0xFFD9481F),
+    tabBar: Color(0xFFFFFFFF),
   );
 
-  static const dark = Ledger(
-    paper: Color(0xFF121210),
-    paper2: Color(0xFF1D1C19),
-    ink: Color(0xFFEDEAE3),
-    muted: Color(0xFFA6A297),
-    line: Color(0xFF34322D),
-    cobalt: Color(0xFF9DB0FF),
-    ochre: Color(0xFFE6A066),
-    conflict: Color(0xFFF2877A),
+  static const dark = Hue(
+    bg: Color(0xFF0C0A26),
+    surface: Color(0xFF17143D),
+    surface2: Color(0xFF221E52),
+    ink: Color(0xFFF2F1FA),
+    muted: Color(0xFFA6A3C8),
+    line: Color(0xFF2B275C),
+    evidence: Color(0xFF9590F5),
+    inferredInk: Brand.yellow,
+    conflictInk: Color(0xFFFF8A6B),
+    tabBar: Color(0xFF221E52),
   );
 
-  static Ledger of(BuildContext c) => Theme.of(c).extension<Ledger>()!;
+  static Hue of(BuildContext c) => Theme.of(c).extension<Hue>()!;
 
   @override
-  Ledger copyWith({
-    Color? paper,
-    Color? paper2,
-    Color? ink,
-    Color? muted,
-    Color? line,
-    Color? cobalt,
-    Color? ochre,
-    Color? conflict,
-  }) =>
-      Ledger(
-        paper: paper ?? this.paper,
-        paper2: paper2 ?? this.paper2,
-        ink: ink ?? this.ink,
-        muted: muted ?? this.muted,
-        line: line ?? this.line,
-        cobalt: cobalt ?? this.cobalt,
-        ochre: ochre ?? this.ochre,
-        conflict: conflict ?? this.conflict,
-      );
+  Hue copyWith() => this;
 
   @override
-  Ledger lerp(Ledger? o, double t) => o == null
+  Hue lerp(Hue? o, double t) => o == null
       ? this
-      : Ledger(
-          paper: Color.lerp(paper, o.paper, t)!,
-          paper2: Color.lerp(paper2, o.paper2, t)!,
+      : Hue(
+          bg: Color.lerp(bg, o.bg, t)!,
+          surface: Color.lerp(surface, o.surface, t)!,
+          surface2: Color.lerp(surface2, o.surface2, t)!,
           ink: Color.lerp(ink, o.ink, t)!,
           muted: Color.lerp(muted, o.muted, t)!,
           line: Color.lerp(line, o.line, t)!,
-          cobalt: Color.lerp(cobalt, o.cobalt, t)!,
-          ochre: Color.lerp(ochre, o.ochre, t)!,
-          conflict: Color.lerp(conflict, o.conflict, t)!,
+          evidence: Color.lerp(evidence, o.evidence, t)!,
+          inferredInk: Color.lerp(inferredInk, o.inferredInk, t)!,
+          conflictInk: Color.lerp(conflictInk, o.conflictInk, t)!,
+          tabBar: Color.lerp(tabBar, o.tabBar, t)!,
         );
 }
 
-/// Type: Newsreader (editorial serif) for what the person reads as a story,
-/// IBM Plex Sans for interface text, Plex Mono for timestamps and provenance.
-abstract final class Fonts {
-  static TextStyle serif(double size, {double weight = 460, double height = 1.2, bool italic = false}) =>
-      TextStyle(
-        fontFamily: 'Newsreader',
+/// One family, Plus Jakarta Sans (variable). Hierarchy comes from size and
+/// weight, not from mixing typefaces. Numbers are tabular everywhere.
+abstract final class Txt {
+  static TextStyle s(double size, {double w = 500, double h = 1.35, double ls = 0, Color? c}) => TextStyle(
+        fontFamily: 'Jakarta',
         fontSize: size,
-        height: height,
+        height: h,
+        letterSpacing: ls,
+        color: c,
         fontWeight: FontWeight.normal,
-        fontStyle: italic ? FontStyle.italic : FontStyle.normal,
-        letterSpacing: size >= 28 ? -0.4 : 0,
-        fontVariations: [FontVariation('wght', weight), FontVariation('opsz', size.clamp(6, 72))],
-      );
-
-  static TextStyle sans(double size, {double weight = 400, double height = 1.45}) => TextStyle(
-        fontFamily: 'Plex',
-        fontSize: size,
-        height: height,
-        fontWeight: FontWeight.normal,
-        fontVariations: [FontVariation('wght', weight)],
-      );
-
-  static TextStyle mono(double size, {FontWeight weight = FontWeight.w400, double spacing = 0}) => TextStyle(
-        fontFamily: 'PlexMono',
-        fontSize: size,
-        height: 1.35,
-        fontWeight: weight,
-        letterSpacing: spacing,
+        fontVariations: [FontVariation('wght', w)],
         fontFeatures: const [FontFeature.tabularFigures()],
       );
 
-  /// Small caps-style label: "SOURCES", "SUMMARY".
-  static TextStyle label() => mono(11, weight: FontWeight.w500, spacing: 0.9);
+  static TextStyle display({Color? c}) => s(34, w: 760, h: 1.08, ls: -1.0, c: c);
+  static TextStyle title({Color? c}) => s(24, w: 740, h: 1.12, ls: -0.6, c: c);
+  static TextStyle headline({Color? c}) => s(19, w: 700, h: 1.2, ls: -0.3, c: c);
+  static TextStyle body({Color? c}) => s(15, w: 560, h: 1.4, c: c);
+  static TextStyle bodyRegular({Color? c}) => s(15, w: 460, h: 1.45, c: c);
+  static TextStyle caption({Color? c}) => s(13, w: 540, h: 1.35, c: c);
+  static TextStyle micro({Color? c}) => s(11.5, w: 640, h: 1.2, ls: 0.2, c: c);
 }
