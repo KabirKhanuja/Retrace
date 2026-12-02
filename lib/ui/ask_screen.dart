@@ -135,7 +135,7 @@ class _AskScreenState extends State<AskScreen> {
     final caption = switch (mode) {
       BlobMode.listening => heard.isEmpty ? 'Listening…' : '"$heard"',
       BlobMode.thinking => 'Retracing…',
-      BlobMode.idle => 'Tap to ask out loud',
+      BlobMode.idle => 'Touch the orb to talk',
     };
 
     return SafeArea(
@@ -144,7 +144,7 @@ class _AskScreenState extends State<AskScreen> {
         padding: const EdgeInsets.only(bottom: Space.tabClearance),
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, 0),
+            padding: const EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, 0),
             child: Row(
               children: [
                 Column(
@@ -161,22 +161,6 @@ class _AskScreenState extends State<AskScreen> {
                   onTap: () => state.cycleTheme(Theme.of(context).brightness),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: Space.x3),
-          Center(child: AgentBlob(mode: mode, level: level, onTap: _talk)),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            child: Padding(
-              key: ValueKey(caption),
-              padding: const EdgeInsets.symmetric(horizontal: Space.x5),
-              child: Text(
-                caption,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: mode == BlobMode.idle ? Txt.caption(c: h.muted) : Txt.body(c: h.ink),
-              ),
             ),
           ),
           const SizedBox(height: Space.x4),
@@ -200,6 +184,22 @@ class _AskScreenState extends State<AskScreen> {
                     icon: const Icon(Icons.arrow_forward_rounded),
                   ),
                 ),
+              ),
+            ),
+          ),
+          const SizedBox(height: Space.x4),
+          Center(child: AgentBlob(mode: mode, level: level, onTap: _talk)),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: Padding(
+              key: ValueKey(caption),
+              padding: const EdgeInsets.symmetric(horizontal: Space.x5),
+              child: Text(
+                caption,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: mode == BlobMode.idle ? Txt.caption(c: h.muted) : Txt.body(c: h.ink),
               ),
             ),
           ),

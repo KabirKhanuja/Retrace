@@ -10,6 +10,7 @@ import '../theme/tokens.dart';
 import 'widgets/day_strip.dart';
 import 'widgets/kit.dart';
 import 'widgets/story_cards.dart';
+import 'widgets/timeline_extras.dart';
 import 'widgets/timeline_list.dart';
 
 const _geminiKey = String.fromEnvironment('GEMINI_API_KEY');
@@ -72,10 +73,40 @@ class _TimelineScreenState extends State<TimelineScreen> {
         child: FilledButton(onPressed: () => state.ask(state.question!), child: const Text('Try again')),
       );
     } else if (r == null) {
+      final days = state.digest.days;
       body = _Message(
         title: 'Nothing retraced yet',
-        text: 'Ask about a moment and its timeline appears here.',
-        child: FilledButton(onPressed: widget.onAskTab, child: const Text('Ask a question')),
+        text: days.isEmpty
+            ? 'Ask about a moment and its timeline appears here.'
+            : 'Pick a recent day, or ask about a specific moment.',
+        child: days.isEmpty
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(spacing: Space.x2, runSpacing: Space.x2, children: [
+                    if (state.signals.isEmpty)
+                      FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: Brand.orange, foregroundColor: Colors.white),
+                        onPressed: () => state.run('Sample day', state.loadSampleDay),
+                        child: const Text('Load sample day'),
+                      ),
+                    OutlinedButton(onPressed: widget.onAskTab, child: const Text('Ask a question')),
+                  ]),
+                  const SizedBox(height: Space.x5),
+                  Text('What you will see here', style: Txt.headline(c: h.ink)),
+                  const SizedBox(height: Space.x3),
+                  const TimelinePreview(),
+                ],
+              )
+            : Group(children: [
+                for (final d in days.take(7))
+                  ListTile(
+                    title: Text(DateFormat('EEEE d MMMM').format(d.from), style: Txt.body(c: h.ink)),
+                    subtitle: Text('${d.clusters.length} places, ${d.signals.length} signals', style: Txt.caption(c: h.muted)),
+                    trailing: Icon(Icons.chevron_right_rounded, color: h.muted),
+                    onTap: () => state.ask('Reconstruct ${DateFormat('d MMMM').format(d.from)}'),
+                  ),
+              ]),
       );
     } else if (r.isEmpty) {
       body = _Message(
@@ -90,7 +121,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.tabClearance),
+        padding: const EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, Space.tabClearance),
         children: [
           Text('Timeline', style: Txt.caption(c: h.muted)),
           const SizedBox(height: Space.x5),
@@ -113,7 +144,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, 0),
+              padding: const EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, 0),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -175,6 +206,30 @@ class _TimelineScreenState extends State<TimelineScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, 0),
               child: Group(padding: const EdgeInsets.fromLTRB(Space.x3, Space.x2, Space.x3, Space.x3), children: [DayStrip(r: r)]),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Space.page, Space.x3, Space.page, 0),
+              child: GlanceRow(r: r),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Space.page, Space.x3, Space.page, 0),
+              child: RouteCard(r: r),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Space.page, Space.x3, Space.page, 0),
+              child: ConfidenceChart(r: r, places: state.places),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Space.page, Space.x3, Space.page, 0),
+              child: SourceMix(r: r),
             ),
           ),
           if (_people(r).isNotEmpty)

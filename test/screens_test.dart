@@ -83,7 +83,7 @@ void main() {
     });
 
     testWidgets('timeline long ${b.name}', (t) async {
-      setSize(t, 2600);
+      setSize(t, 4200);
       await t.pumpWidget(app(await state(t, ask: true), b, tab: 1));
       await t.pumpAndSettle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/timeline_long_${b.name}.png'));
@@ -100,6 +100,15 @@ void main() {
       await t.pump(const Duration(seconds: 2));
     });
   }
+
+  testWidgets('timeline empty', (t) async {
+    setSize(t, 1500);
+    await t.pumpWidget(app(await state(t, sample: false), Brightness.light, tab: 1));
+    await t.pump(const Duration(milliseconds: 800));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/timeline_empty.png'));
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 2));
+  });
 
   testWidgets('entry sheet', (t) async {
     setSize(t, 844);

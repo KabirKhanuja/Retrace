@@ -66,7 +66,7 @@ class SourcesScreen extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.tabClearance),
+        padding: const EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, Space.tabClearance),
         children: [
           Text('${state.signals.length} signals', style: Txt.caption(c: h.muted)),
           Text('Sources', style: Txt.title(c: h.ink)),

@@ -246,6 +246,7 @@ class Group extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < children.length; i++) ...[
             if (i > 0) Divider(indent: Space.x3, endIndent: Space.x3, color: h.line),
