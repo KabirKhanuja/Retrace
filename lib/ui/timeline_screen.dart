@@ -5,7 +5,9 @@ import '../engine/engine.dart';
 import '../engine/narrator.dart';
 import '../main.dart';
 import '../model/reconstruction.dart';
+import '../model/signal.dart';
 import '../theme/tokens.dart';
+import 'widgets/day_strip.dart';
 import 'widgets/kit.dart';
 import 'widgets/story_cards.dart';
 import 'widgets/timeline_list.dart';
@@ -142,12 +144,49 @@ class _TimelineScreenState extends State<TimelineScreen> {
               ),
             ),
           ),
+          if (state.history.length > 1)
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 44,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: Space.page),
+                  itemCount: state.history.length - 1,
+                  separatorBuilder: (_, _) => const SizedBox(width: Space.x2),
+                  itemBuilder: (_, i) {
+                    final q = state.history[i + 1];
+                    return ActionChip(
+                      avatar: Icon(Icons.history_rounded, size: 16, color: h.muted),
+                      label: Text(q, style: Txt.caption(c: h.ink)),
+                      backgroundColor: h.surface,
+                      side: BorderSide(color: h.line),
+                      shape: const StadiumBorder(),
+                      onPressed: () => state.ask(q),
+                    );
+                  },
+                ),
+              ),
+            ),
+          if (state.history.length > 1) const SliverToBoxAdapter(child: SizedBox(height: Space.x3)),
           SliverToBoxAdapter(
             child: StoryCarousel(r: r, onConflict: (x) => showConflictSheet(context, x, r)),
           ),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, 0),
+              child: Group(padding: const EdgeInsets.fromLTRB(Space.x3, Space.x2, Space.x3, Space.x3), children: [DayStrip(r: r)]),
+            ),
+          ),
+          if (_people(r).isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(Space.page, Space.x3, Space.page, 0),
+                child: _People(people: _people(r)),
+              ),
+            ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Space.page, Space.x3, Space.page, 0),
               child: _Summary(
                 text: summary,
                 cloud: cloudSummary != null,
@@ -198,6 +237,59 @@ class _TimelineScreenState extends State<TimelineScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Who appears in the moment's messages: senders of received messages, and "You".
+List<({String name, int n})> _people(Reconstruction r) {
+  final counts = <String, int>{};
+  for (final s in r.signals.values.where((s) => s.kind == SignalKind.message)) {
+    final name = s.title.startsWith('Sent') ? 'You' : (s.detail?.split(':').first.trim() ?? 'Someone');
+    counts[name] = (counts[name] ?? 0) + 1;
+  }
+  return [for (final e in counts.entries) (name: e.key, n: e.value)]..sort((a, b) => b.n.compareTo(a.n));
+}
+
+class _People extends StatelessWidget {
+  const _People({required this.people});
+  final List<({String name, int n})> people;
+
+  static const _tones = [Brand.indigo, Brand.orange, Color(0xFF1F9E7A), Color(0xFFE0A21F), Color(0xFF8A57C7)];
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return Group(
+      padding: const EdgeInsets.all(Space.x3),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('People in this moment', style: Txt.caption(c: h.muted)),
+            const SizedBox(height: Space.x3 - 4),
+            Wrap(
+              spacing: Space.x3,
+              runSpacing: Space.x2,
+              children: [
+                for (var i = 0; i < people.length; i++)
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: _tones[i % _tones.length],
+                      child: Text(people[i].name.characters.first.toUpperCase(), style: Txt.body(c: Colors.white)),
+                    ),
+                    const SizedBox(width: Space.x2),
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(people[i].name, style: Txt.body(c: h.ink)),
+                      Text('${people[i].n} message${people[i].n == 1 ? '' : 's'}', style: Txt.micro(c: h.muted)),
+                    ]),
+                  ]),
+              ],
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

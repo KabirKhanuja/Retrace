@@ -32,6 +32,7 @@ Widget app(AppState s, Brightness b, {int tab = 0}) => AppScope(
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: buildTheme(b),
+        builder: (c, child) => MediaQuery(data: MediaQuery.of(c).copyWith(disableAnimations: true), child: child!),
         home: AppShell(initialTab: tab),
       ),
     );
@@ -59,13 +60,17 @@ void main() {
       await t.pumpWidget(app(await state(t, sample: false), b));
       await t.pumpAndSettle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/ask_empty_${b.name}.png'));
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 2));
     });
 
     testWidgets('ask loaded ${b.name}', (t) async {
-      setSize(t, 844);
+      setSize(t, 2500);
       await t.pumpWidget(app(await state(t), b));
       await t.pumpAndSettle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/ask_${b.name}.png'));
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 2));
     });
 
     testWidgets('timeline ${b.name}', (t) async {
@@ -73,6 +78,8 @@ void main() {
       await t.pumpWidget(app(await state(t, ask: true), b, tab: 1));
       await t.pumpAndSettle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/timeline_${b.name}.png'));
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 2));
     });
 
     testWidgets('timeline long ${b.name}', (t) async {
@@ -80,6 +87,8 @@ void main() {
       await t.pumpWidget(app(await state(t, ask: true), b, tab: 1));
       await t.pumpAndSettle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/timeline_long_${b.name}.png'));
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 2));
     });
 
     testWidgets('sources ${b.name}', (t) async {
@@ -87,6 +96,8 @@ void main() {
       await t.pumpWidget(app(await state(t), b, tab: 2));
       await t.pumpAndSettle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/sources_${b.name}.png'));
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 2));
     });
   }
 
@@ -100,5 +111,7 @@ void main() {
     await t.tap(target);
     await t.pumpAndSettle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/sheet.png'));
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 2));
   });
 }

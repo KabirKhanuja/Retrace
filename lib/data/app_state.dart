@@ -6,6 +6,7 @@ import 'package:flutter/material.dart' show ThemeMode, Brightness;
 import 'package:path_provider/path_provider.dart';
 
 import '../engine/engine.dart';
+import 'digest.dart';
 import '../engine/place_book.dart';
 import '../ingest/sample_day.dart';
 import '../model/reconstruction.dart';
@@ -32,13 +33,28 @@ class AppState extends ChangeNotifier {
   final PlaceBook places = PlaceBook();
 
   bool ready = false;
-  ThemeMode themeMode = ThemeMode.system;
+  ThemeMode themeMode = ThemeMode.light;
 
   /// The last question and its reconstruction (shown on the Timeline tab).
   String? question;
   Reconstruction? current;
   bool reconstructing = false;
   Object? reconstructError;
+
+  /// Recent questions, newest first.
+  final List<String> history = [];
+
+  /// Home-screen summary of recent days (moments, places, insights).
+  Digest digest = Digest.empty;
+
+  Future<void> refreshDigest() async {
+    try {
+      digest = await compute(buildDigest, DigestJob(List.of(signals), List.of(places.places), clock()));
+    } catch (_) {
+      digest = Digest.empty;
+    }
+    notifyListeners();
+  }
   String? busy; // what is being imported right now
   String? lastError;
 
@@ -77,6 +93,7 @@ class AppState extends ChangeNotifier {
     }
     ready = true;
     notifyListeners();
+    await refreshDigest();
   }
 
   Future<void> _save() async {
@@ -102,6 +119,7 @@ class AppState extends ChangeNotifier {
     signals.sort((a, b) => a.time.compareTo(b.time));
     await _save();
     notifyListeners();
+    await refreshDigest();
     return added;
   }
 
@@ -115,6 +133,10 @@ class AppState extends ChangeNotifier {
 
   Future<void> ask(String q) async {
     question = q;
+    history
+      ..remove(q)
+      ..insert(0, q);
+    if (history.length > 6) history.removeLast();
     reconstructing = true;
     reconstructError = null;
     notifyListeners();
@@ -144,6 +166,8 @@ class AppState extends ChangeNotifier {
     places.places.clear();
     current = null;
     question = null;
+    history.clear();
+    digest = Digest.empty;
     await _save();
     notifyListeners();
   }

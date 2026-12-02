@@ -67,7 +67,7 @@ class CircleBtn extends StatelessWidget {
 /// iOS-style segmented control with counts.
 class Segmented<T> extends StatelessWidget {
   const Segmented({super.key, required this.items, required this.value, required this.onChanged});
-  final List<({T value, String label, int count, Color? tone})> items;
+  final List<({T value, String label, int? count, Color? tone})> items;
   final T value;
   final ValueChanged<T> onChanged;
 
@@ -84,7 +84,7 @@ class Segmented<T> extends StatelessWidget {
               child: Semantics(
                 button: true,
                 selected: it.value == value,
-                label: '${it.label}, ${it.count}',
+                label: it.count == null ? it.label : '${it.label}, ${it.count}',
                 excludeSemantics: true,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -102,8 +102,11 @@ class Segmented<T> extends StatelessWidget {
                     ),
                     child: Column(
                       children: [
-                        Text('${it.count}', style: Txt.s(17, w: 740, c: it.tone ?? h.ink)),
-                        Text(it.label, style: Txt.micro(c: it.value == value ? h.ink : h.muted)),
+                        if (it.count != null) Text('${it.count}', style: Txt.s(17, w: 740, c: it.tone ?? h.ink)),
+                        Text(it.label,
+                            style: it.count == null
+                                ? Txt.caption(c: it.value == value ? h.ink : h.muted)
+                                : Txt.micro(c: it.value == value ? h.ink : h.muted)),
                       ],
                     ),
                   ),

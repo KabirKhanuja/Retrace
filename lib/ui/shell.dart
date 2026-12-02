@@ -18,7 +18,15 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   late int tab = widget.initialTab;
 
-  void go(int i) => setState(() => tab = i);
+  void go(int i) {
+    setState(() => tab = i);
+    // Opening Timeline with nothing asked yet shows the most recent day on file.
+    final state = AppScope.read(context);
+    if (i == 1 && state.current == null && !state.reconstructing && state.digest.days.isNotEmpty) {
+      final d = state.digest.days.first.from;
+      state.ask('Reconstruct ${d.day} ${const ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.month - 1]}');
+    }
+  }
 
   Future<void> ask(String q) async {
     go(1);
