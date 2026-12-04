@@ -43,3 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Flutter golden-test failure diffs (regenerated on every mismatch)
+test/failures/
