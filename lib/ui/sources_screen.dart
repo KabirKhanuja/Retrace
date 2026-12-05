@@ -55,10 +55,41 @@ class SourcesScreen extends StatelessWidget {
       if (me != null) await report(im.chatExport(me: me.isEmpty ? null : me), 'messages');
     }
 
+    Future<void> voice() async {
+      final h = Hue.of(context);
+      final pick = await showModalBottomSheet<int>(
+        context: context,
+        backgroundColor: h.surface,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(Space.x2, 0, Space.x2, Space.x3),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              ListTile(
+                leading: const Icon(Icons.graphic_eq_rounded, color: Brand.orange),
+                title: Text('Import recordings', style: Txt.body(c: h.ink)),
+                subtitle: Text('Recorder app, WhatsApp voice notes, last 60 days', style: Txt.caption(c: h.muted)),
+                onTap: () => Navigator.pop(ctx, 0),
+              ),
+              ListTile(
+                leading: const Icon(Icons.mic_none_rounded, color: Brand.indigo),
+                title: Text('Record a note now', style: Txt.body(c: h.ink)),
+                subtitle: Text('Say what is happening', style: Txt.caption(c: h.muted)),
+                onTap: () => Navigator.pop(ctx, 1),
+              ),
+            ]),
+          ),
+        ),
+      );
+      if (!context.mounted) return;
+      if (pick == 0) await report(im.recordings(), 'recordings');
+      if (pick == 1 && context.mounted) await showVoiceNoteSheet(context, state);
+    }
+
     final rows = <(SignalKind, String, String, VoidCallback?)>[
       (SignalKind.photo, 'Camera roll, with time and place', 'Scan', scanPhotos),
       (SignalKind.screenshot, 'Found when photos are scanned', '', null),
-      (SignalKind.voice, 'Dictate what is happening', 'Record', () => showVoiceNoteSheet(context, state)),
+      (SignalKind.voice, 'Recordings on this phone, or a new note', 'Add', voice),
       Device.android
           ? (SignalKind.calendar, 'Google Calendar and others on this phone', 'Connect', () => report(im.phoneCalendar(), 'events'))
           : (SignalKind.calendar, '.ics export from any calendar', 'Import', () => report(im.calendarFile(), 'events')),

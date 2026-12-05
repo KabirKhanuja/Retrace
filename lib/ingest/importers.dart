@@ -52,6 +52,62 @@ class Importers {
         return state.add(out);
       });
 
+  /// Audio already on the phone from the last 60 days: the recorder app,
+  /// saved WhatsApp voice notes and call recordings. Music, ringtones and
+  /// alarms are skipped. Time comes from a stamp in the file name when
+  /// there is one, otherwise from when the phone saved the file.
+  Future<int?> recordings() => state.run('Recordings', () async {
+        final perm = await PhotoManager.requestPermissionExtend(
+          requestOption: const PermissionRequestOption(
+            androidPermission: AndroidPermission(type: RequestType.audio, mediaLocation: false),
+          ),
+        );
+        if (!perm.hasAccess) {
+          throw const ImportDenied('Audio access was not granted. Allow it in Settings to read your recordings.');
+        }
+        final now = state.clock();
+        final filter = FilterOptionGroup(
+          audioOption: const FilterOption(needTitle: true),
+          createTimeCond: DateTimeCond(min: now.subtract(const Duration(days: 60)), max: now.add(const Duration(days: 1))),
+          orders: [const OrderOption(type: OrderOptionType.createDate, asc: true)],
+        );
+        final paths = await PhotoManager.getAssetPathList(type: RequestType.audio, onlyAll: true, filterOption: filter);
+        if (paths.isEmpty) return 0;
+        final count = await paths.first.assetCountAsync;
+        final assets = await paths.first.getAssetListRange(start: 0, end: count);
+        final out = <Signal>[];
+        for (final a in assets) {
+          final folder = (a.relativePath ?? '').toLowerCase();
+          final name = a.title ?? 'recording';
+          if (RegExp(r'music|ringtone|notification|alarm|podcast|audiobook').hasMatch(folder)) continue;
+          if (a.duration <= 0 || a.duration > 4 * 3600) continue;
+          final len = Duration(seconds: a.duration);
+          final kindLabel = folder.contains('whatsapp')
+              ? 'WhatsApp voice note'
+              : folder.contains('call')
+                  ? 'Call recording'
+                  : 'Voice recording';
+          final stamp = Parsers.stampInName(name);
+          // Recorder apps save the file when recording stops.
+          final start = stamp ?? a.createDateTime.subtract(len);
+          final mins = len.inMinutes;
+          out.add(Signal(
+            id: 'rec-${a.id}',
+            kind: SignalKind.voice,
+            time: start,
+            end: start.add(len),
+            title: '$kindLabel, ${mins < 1 ? '${len.inSeconds} s' : '$mins min'}',
+            detail: name,
+            timeSource: stamp != null ? TimeSource.filenameStamp : TimeSource.mediaStore,
+            altTime: stamp != null ? a.createDateTime : null,
+            altTimeSource: stamp != null ? TimeSource.mediaStore : null,
+            origin: name,
+            mediaPath: (await a.originFile)?.path,
+          ));
+        }
+        return state.add(out);
+      });
+
   /// Reads the phone's calendars (Google Calendar syncs into these) for the
   /// last 90 days and the coming week.
   Future<int?> phoneCalendar() => state.run('Calendar', () async {
