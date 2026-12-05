@@ -79,23 +79,30 @@ class QueryParser {
     }
 
     if (day == null) {
-      final a = RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*')
+      final a = RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:,?\s+(\d{4}))?')
           .firstMatch(q);
-      final b = RegExp(r'\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b')
+      final b = RegExp(r'\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4}))?')
           .firstMatch(q);
-      int? d, mo;
+      int? d, mo, yr;
       if (a != null) {
         d = int.parse(a.group(1)!);
         mo = _months.indexOf(a.group(2)!) + 1;
+        yr = int.tryParse(a.group(3) ?? '');
       } else if (b != null) {
         d = int.parse(b.group(2)!);
         mo = _months.indexOf(b.group(1)!) + 1;
+        yr = int.tryParse(b.group(3) ?? '');
       }
       if (d != null && mo != null && d >= 1 && d <= 31) {
-        var candidate = DateTime(now.year, mo, d);
-        if (candidate.isAfter(today)) candidate = DateTime(now.year - 1, mo, d);
+        DateTime candidate;
+        if (yr != null) {
+          candidate = DateTime(yr, mo, d);
+        } else {
+          candidate = DateTime(now.year, mo, d);
+          if (candidate.isAfter(today)) candidate = DateTime(now.year - 1, mo, d);
+        }
         day = candidate;
-        reading = '$d ${_cap(_months[mo - 1])}';
+        reading = '$d ${_cap(_months[mo - 1])}${yr != null && yr != now.year ? ' $yr' : ''}';
       }
     }
 

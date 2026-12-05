@@ -27,6 +27,9 @@ void main() {
       expect(QueryParser.parse('26 Nov', now).from, DateTime(2026, 11, 26));
       expect(QueryParser.parse('december 25th trip', now).from, DateTime(2025, 12, 25));
       expect(QueryParser.parse('yesterday', now).from, DateTime(2026, 12, 1));
+      expect(QueryParser.parse('Reconstruct 5 March 2024', now).from, DateTime(2024, 3, 5));
+      expect(QueryParser.parse('Reconstruct 5 March 2024', now).keywords, isNot(contains('2024')));
+      expect(QueryParser.parse('march 5, 2025', now).from, DateTime(2025, 3, 5));
       expect(QueryParser.parse('marketing meeting', now).dateFound, isFalse);
       expect(QueryParser.parse('marketing meeting', now).keywords, contains('marketing'));
     });
