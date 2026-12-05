@@ -447,7 +447,7 @@ class Reconstructor {
             end: end,
             label: place ??
                 cal?.title ??
-                (ids.every((i) => byId[i]?.kind == SignalKind.app) ? 'On your phone' : 'Unplaced activity'),
+                (ids.every((i) => byId[i]?.kind == SignalKind.app) ? 'On your phone' : _partOfDay(start)),
             place: place,
             centroid: centroid,
             calendarTitle: cal?.title,
@@ -496,3 +496,12 @@ class Reconstructor {
           ? 'a city ride in traffic'
           : 'driving';
 }
+
+/// Name for a stretch with no known place, from when it began.
+String _partOfDay(DateTime t) => switch (t.hour) {
+      < 5 => 'Late night',
+      < 12 => 'Morning',
+      < 17 => 'Afternoon',
+      < 21 => 'Evening',
+      _ => 'Night',
+    };

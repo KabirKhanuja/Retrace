@@ -199,14 +199,34 @@ class _TimelineScreenState extends State<TimelineScreen> {
               ),
       );
     } else if (r.isEmpty) {
+      // Offer the closest day that does have something on file.
+      final counts = <DateTime, int>{};
+      for (final s in state.signals) {
+        if (s.kind == SignalKind.calendar) continue;
+        final d = DateTime(s.time.year, s.time.month, s.time.day);
+        counts[d] = (counts[d] ?? 0) + 1;
+      }
+      DateTime? near;
+      for (final d in counts.keys) {
+        if (near == null || (d.difference(r.from).abs() < near.difference(r.from).abs())) near = d;
+      }
       body = _Message(
-        title:
-            'Nothing on file for ${DateFormat('EEEE d MMMM').format(r.from)}',
-        text:
-            'Retrace only shows what it can find. Add photos, a calendar or location history that covers this day.',
-        child: FilledButton(
-          onPressed: widget.onSources,
-          child: const Text('Add sources'),
+        title: 'Nothing on file for ${DateFormat('EEEE d MMMM').format(r.from)}',
+        text: near == null
+            ? 'Retrace only shows what it can find. Add photos, a calendar or location history that covers this day.'
+            : 'Retrace only shows what it can find. The closest day with signals is ${DateFormat('EEEE d MMMM').format(near)}.',
+        child: Wrap(
+          spacing: Space.x2,
+          runSpacing: Space.x2,
+          children: [
+            if (near != null)
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: Brand.orange, foregroundColor: Colors.white),
+                onPressed: () => state.ask('Reconstruct ${DateFormat('d MMMM').format(near!)}'),
+                child: Text('Show ${DateFormat('EEE d MMM').format(near)} (${counts[near]})'),
+              ),
+            OutlinedButton(onPressed: widget.onSources, child: const Text('Add sources')),
+          ],
         ),
       );
     } else {

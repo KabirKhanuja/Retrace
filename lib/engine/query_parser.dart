@@ -113,8 +113,15 @@ class QueryParser {
             !_monthWords.contains(w))
         .toList();
 
+    // Up late: before 5 am, "today" still includes the day that just ended.
+    var from = day;
+    if (now.hour < 5 && day == today && rangeEnd == null) {
+      from = today.subtract(const Duration(days: 1));
+      reading = found ? 'today, including last night' : 'today and last night (no date in the question)';
+    }
+
     return ParsedQuery(
-      from: day,
+      from: from,
       to: rangeEnd ?? day.add(const Duration(days: 1)),
       keywords: keywords,
       dateFound: found,
