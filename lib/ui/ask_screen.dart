@@ -14,13 +14,19 @@ import 'widgets/agent_blob.dart';
 import 'widgets/home_sections.dart';
 import 'moments_screen.dart';
 import 'tour.dart';
+import 'widgets/brand.dart';
 import 'widgets/chime.dart';
 import 'widgets/kit.dart';
 import 'widgets/photo_gallery.dart';
 import 'widgets/week_chart.dart';
 
 class AskScreen extends StatefulWidget {
-  const AskScreen({super.key, required this.onAsk, required this.onSources, required this.onSettings});
+  const AskScreen({
+    super.key,
+    required this.onAsk,
+    required this.onSources,
+    required this.onSettings,
+  });
   final VoidCallback onSettings;
   final ValueChanged<String> onAsk;
   final VoidCallback onSources;
@@ -34,6 +40,7 @@ enum _Range { today, twoWeeks }
 class _AskScreenState extends State<AskScreen> {
   final ctl = TextEditingController();
   final focus = FocusNode();
+  final scrolled = ValueNotifier<bool>(false);
   final speech = SpeechToText();
   bool speechReady = false;
   BlobMode mode = BlobMode.idle;
@@ -57,12 +64,15 @@ class _AskScreenState extends State<AskScreen> {
     speech.cancel();
     ctl.dispose();
     focus.dispose();
+    scrolled.dispose();
     super.dispose();
   }
 
-  void _openMoment(Moment m) => widget.onAsk(m.cluster.calendarTitle != null
-      ? 'What happened during ${m.cluster.calendarTitle} on ${DateFormat('d MMMM yyyy').format(m.day)}'
-      : 'Reconstruct ${DateFormat('d MMMM yyyy').format(m.day)}');
+  void _openMoment(Moment m) => widget.onAsk(
+    m.cluster.calendarTitle != null
+        ? 'What happened during ${m.cluster.calendarTitle} on ${DateFormat('d MMMM yyyy').format(m.day)}'
+        : 'Reconstruct ${DateFormat('d MMMM yyyy').format(m.day)}',
+  );
 
   /// Pick any day on a calendar and retrace it straight away.
   Future<void> _pickDay() async {
@@ -162,7 +172,8 @@ class _AskScreenState extends State<AskScreen> {
       return;
     }
     try {
-      speechReady = speechReady ||
+      speechReady =
+          speechReady ||
           await speech.initialize(
             onStatus: (s) {
               if (s == 'done' || s == 'notListening') _onSpeechEnded();
@@ -175,7 +186,11 @@ class _AskScreenState extends State<AskScreen> {
     if (!mounted) return;
     if (!speechReady) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Voice is not available here. Type your question instead.')),
+        const SnackBar(
+          content: Text(
+            'Voice is not available here. Type your question instead.',
+          ),
+        ),
       );
       return;
     }
@@ -200,176 +215,295 @@ class _AskScreenState extends State<AskScreen> {
     final greeting = now.hour < 5
         ? 'Up late'
         : now.hour < 12
-            ? 'Good morning'
-            : now.hour < 17
-                ? 'Good afternoon'
-                : 'Good evening';
+        ? 'Good morning'
+        : now.hour < 17
+        ? 'Good afternoon'
+        : 'Good evening';
 
     final today0 = DateTime(now.year, now.month, now.day);
-    final range = this.range ??
-        (state.signals.any((s) => !s.time.isBefore(today0)) ? _Range.today : _Range.twoWeeks);
+    final range =
+        this.range ??
+        (state.signals.any((s) => !s.time.isBefore(today0))
+            ? _Range.today
+            : _Range.twoWeeks);
     final caption = switch (mode) {
-      BlobMode.listening => heard.isEmpty ? 'Listening… tap the orb when done' : '"$heard"',
+      BlobMode.listening =>
+        heard.isEmpty ? 'Listening… tap the orb when done' : '"$heard"',
       BlobMode.thinking => 'Retracing…',
       BlobMode.idle => 'Touch the orb to talk',
     };
 
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: Space.tabClearance),
+      child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, 0),
-            child: Row(
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(DateFormat('EEEE d MMMM').format(now), style: Txt.caption(c: h.muted)),
-                    Text(greeting, style: Txt.title(c: h.ink)),
-                  ],
-                ),
-                const Spacer(),
-                CircleBtn(
-                  key: TourKeys.askSettings,
-                  icon: Icons.tune_rounded,
-                  tooltip: 'Settings',
-                  onTap: widget.onSettings,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: Space.x4),
-          Padding(
-            key: TourKeys.askSearch,
-            padding: const EdgeInsets.symmetric(horizontal: Space.page),
-            child: TextField(
-              controller: ctl,
-              focusNode: focus,
-              textInputAction: TextInputAction.search,
-              onSubmitted: _submit,
-              style: Txt.body(c: h.ink),
-              decoration: InputDecoration(
-                hintText: 'What happened last Thursday?',
-                prefixIcon: Icon(Icons.search_rounded, color: h.muted),
-                suffixIcon: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: IconButton.filled(
-                    style: IconButton.styleFrom(backgroundColor: Brand.orange, foregroundColor: Colors.white),
-                    tooltip: 'Retrace',
-                    onPressed: () => _submit(ctl.text),
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                  ),
-                ),
+          // Stays put while the page scrolls; a hairline appears once scrolled.
+          ValueListenableBuilder<bool>(
+            valueListenable: scrolled,
+            builder: (_, on, child) => AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              decoration: BoxDecoration(
+                color: h.bg,
+                border: Border(bottom: BorderSide(color: on ? h.line : h.bg)),
               ),
+              child: child,
             ),
-          ),
-          const SizedBox(height: Space.x2),
-          _Prompts(
-            key: TourKeys.askPrompts,
-            prompts: _prompts(state, now),
-            onPick: (q) => setState(() {
-              ctl.text = q;
-              ctl.selection = TextSelection.collapsed(offset: q.length);
-            }),
-            onPickDay: _pickDay,
-          ),
-          const SizedBox(height: Space.x3),
-          Center(key: TourKeys.askOrb, child: AgentBlob(mode: mode, level: level, onTap: _talk)),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
             child: Padding(
-              key: ValueKey(caption),
-              padding: const EdgeInsets.symmetric(horizontal: Space.x5),
-              child: Text(
-                caption,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: mode == BlobMode.idle ? Txt.caption(c: h.muted) : Txt.body(c: h.ink),
+              padding: const EdgeInsets.fromLTRB(
+                Space.page,
+                Space.x3,
+                Space.page,
+                Space.x2,
               ),
-            ),
-          ),
-          const SizedBox(height: Space.x5),
-          ...[
-            if (state.ready && state.signals.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Space.page),
-                child: _EmptyCard(onSample: () => state.run('Sample day', state.loadSampleDay), onSources: widget.onSources),
-              ),
-            _Section(
-              padded: false,
-              title: 'Moments',
-              trailing: state.digest.moments.isEmpty ? null : 'See all ${state.digest.moments.length}',
-              onTap: state.digest.moments.isEmpty ? null : () => openMoments(context, state.digest.moments, _openMoment),
-              child: MomentsCarousel(
-                moments: state.digest.moments,
-                onOpen: _openMoment,
-              ),
-            ),
-            _Section(
-              title: range == _Range.today ? 'Today so far' : 'Last 14 days',
-              action: SizedBox(
-                width: 170,
-                child: Segmented<_Range>(
-                  value: range,
-                  onChanged: (r) => setState(() => this.range = r),
-                  items: const [
-                    (value: _Range.today, label: 'Today', count: null, tone: null),
-                    (value: _Range.twoWeeks, label: '14 days', count: null, tone: null),
-                  ],
-                ),
-              ),
-              child: KeyedSubtree(key: TourKeys.askStats, child: _Stats(state: state, range: range)),
-            ),
-            _Section(
-              padded: false,
-              title: 'Places',
-              child: PlacesRow(
-                places: state.digest.places,
-                onOpen: (p) => widget.onAsk('Reconstruct ${DateFormat('d MMMM').format(p.last)}'),
-              ),
-            ),
-            _Section(
-              title: 'Activity',
-              child: Group(
-                padding: const EdgeInsets.all(Space.x3),
+              child: Row(
                 children: [
-                  WeekChart(
-                    signals: state.signals,
-                    today: now,
-                    onRetrace: (d) => widget.onAsk('Reconstruct ${DateFormat('d MMMM yyyy').format(d)}'),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: Space.x3),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: _pickDay,
-                            icon: const Icon(Icons.calendar_month_rounded, size: 18),
-                            label: const Text('Pick a day', maxLines: 1, softWrap: false),
-                            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10)),
-                          ),
-                        ),
-                        const SizedBox(width: Space.x2),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: widget.onSources,
-                            icon: const Icon(Icons.add_rounded, size: 18),
-                            label: const Text('Add sources', maxLines: 1, softWrap: false),
-                            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10)),
-                          ),
-                        ),
-                      ],
-                    ),
+                  const RetraceBrand(),
+                  const Spacer(),
+                  CircleBtn(
+                    key: TourKeys.askSettings,
+                    icon: Icons.tune_rounded,
+                    tooltip: 'Settings',
+                    onTap: widget.onSettings,
                   ),
                 ],
               ),
             ),
-            _Section(title: 'Insights', child: InsightsGroup(d: state.digest)),
-          ].animate(interval: 70.ms).fadeIn(duration: 380.ms, curve: Curves.easeOutCubic).slideY(begin: 0.06, end: 0, duration: 380.ms, curve: Curves.easeOutCubic),
+          ),
+          Expanded(
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                if (n.depth == 0) scrolled.value = n.metrics.pixels > 4;
+                return false;
+              },
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: Space.tabClearance),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Space.page,
+                      Space.x2,
+                      Space.page,
+                      0,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          DateFormat('EEEE d MMMM').format(now),
+                          style: Txt.caption(c: h.muted),
+                        ),
+                        Text(greeting, style: Txt.title(c: h.ink)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: Space.x4),
+                  Padding(
+                    key: TourKeys.askSearch,
+                    padding: const EdgeInsets.symmetric(horizontal: Space.page),
+                    child: TextField(
+                      controller: ctl,
+                      focusNode: focus,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: _submit,
+                      style: Txt.body(c: h.ink),
+                      decoration: InputDecoration(
+                        hintText: 'What happened last Thursday?',
+                        prefixIcon: Icon(Icons.search_rounded, color: h.muted),
+                        suffixIcon: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: IconButton.filled(
+                            style: IconButton.styleFrom(
+                              backgroundColor: Brand.orange,
+                              foregroundColor: Colors.white,
+                            ),
+                            tooltip: 'Retrace',
+                            onPressed: () => _submit(ctl.text),
+                            icon: const Icon(Icons.arrow_forward_rounded),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: Space.x2),
+                  _Prompts(
+                    key: TourKeys.askPrompts,
+                    prompts: _prompts(state, now),
+                    onPick: (q) => setState(() {
+                      ctl.text = q;
+                      ctl.selection = TextSelection.collapsed(offset: q.length);
+                    }),
+                    onPickDay: _pickDay,
+                  ),
+                  const SizedBox(height: Space.x3),
+                  Center(
+                    key: TourKeys.askOrb,
+                    child: AgentBlob(mode: mode, level: level, onTap: _talk),
+                  ),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: Padding(
+                      key: ValueKey(caption),
+                      padding: const EdgeInsets.symmetric(horizontal: Space.x5),
+                      child: Text(
+                        caption,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: mode == BlobMode.idle
+                            ? Txt.caption(c: h.muted)
+                            : Txt.body(c: h.ink),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: Space.x5),
+                  ...[
+                        if (state.ready && state.signals.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: Space.page,
+                            ),
+                            child: _EmptyCard(
+                              onSample: () =>
+                                  state.run('Sample day', state.loadSampleDay),
+                              onSources: widget.onSources,
+                            ),
+                          ),
+                        _Section(
+                          padded: false,
+                          title: 'Moments',
+                          trailing: state.digest.moments.isEmpty
+                              ? null
+                              : 'See all ${state.digest.moments.length}',
+                          onTap: state.digest.moments.isEmpty
+                              ? null
+                              : () => openMoments(
+                                  context,
+                                  state.digest.moments,
+                                  _openMoment,
+                                ),
+                          child: MomentsCarousel(
+                            moments: state.digest.moments,
+                            onOpen: _openMoment,
+                          ),
+                        ),
+                        _Section(
+                          title: range == _Range.today
+                              ? 'Today so far'
+                              : 'Last 14 days',
+                          action: SizedBox(
+                            width: 170,
+                            child: Segmented<_Range>(
+                              value: range,
+                              onChanged: (r) => setState(() => this.range = r),
+                              items: const [
+                                (
+                                  value: _Range.today,
+                                  label: 'Today',
+                                  count: null,
+                                  tone: null,
+                                ),
+                                (
+                                  value: _Range.twoWeeks,
+                                  label: '14 days',
+                                  count: null,
+                                  tone: null,
+                                ),
+                              ],
+                            ),
+                          ),
+                          child: KeyedSubtree(
+                            key: TourKeys.askStats,
+                            child: _Stats(state: state, range: range),
+                          ),
+                        ),
+                        _Section(
+                          padded: false,
+                          title: 'Places',
+                          child: PlacesRow(
+                            places: state.digest.places,
+                            onOpen: (p) => widget.onAsk(
+                              'Reconstruct ${DateFormat('d MMMM').format(p.last)}',
+                            ),
+                          ),
+                        ),
+                        _Section(
+                          title: 'Activity',
+                          child: Group(
+                            padding: const EdgeInsets.all(Space.x3),
+                            children: [
+                              WeekChart(
+                                signals: state.signals,
+                                today: now,
+                                onRetrace: (d) => widget.onAsk(
+                                  'Reconstruct ${DateFormat('d MMMM yyyy').format(d)}',
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(top: Space.x3),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        onPressed: _pickDay,
+                                        icon: const Icon(
+                                          Icons.calendar_month_rounded,
+                                          size: 18,
+                                        ),
+                                        label: const Text(
+                                          'Pick a day',
+                                          maxLines: 1,
+                                          softWrap: false,
+                                        ),
+                                        style: OutlinedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: Space.x2),
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        onPressed: widget.onSources,
+                                        icon: const Icon(
+                                          Icons.add_rounded,
+                                          size: 18,
+                                        ),
+                                        label: const Text(
+                                          'Add sources',
+                                          maxLines: 1,
+                                          softWrap: false,
+                                        ),
+                                        style: OutlinedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _Section(
+                          title: 'Insights',
+                          child: InsightsGroup(d: state.digest),
+                        ),
+                      ]
+                      .animate(interval: 70.ms)
+                      .fadeIn(duration: 380.ms, curve: Curves.easeOutCubic)
+                      .slideY(
+                        begin: 0.06,
+                        end: 0,
+                        duration: 380.ms,
+                        curve: Curves.easeOutCubic,
+                      ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -377,7 +511,14 @@ class _AskScreenState extends State<AskScreen> {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child, this.trailing, this.action, this.padded = true, this.onTap});
+  const _Section({
+    required this.title,
+    required this.child,
+    this.trailing,
+    this.action,
+    this.padded = true,
+    this.onTap,
+  });
   final String title;
   final String? trailing;
   final VoidCallback? onTap;
@@ -400,17 +541,37 @@ class _Section extends StatelessWidget {
               onTap: onTap,
               child: SizedBox(
                 height: 44,
-                child: Row(children: [
-                  Expanded(child: Text(title, style: Txt.headline(c: h.ink))),
-                  if (trailing != null) Text(trailing!, style: Txt.caption(c: onTap != null ? Brand.indigo : h.muted)),
-                  if (onTap != null) const Icon(Icons.chevron_right_rounded, size: 20, color: Brand.indigo),
-                  ?action,
-                ]),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(title, style: Txt.headline(c: h.ink)),
+                    ),
+                    if (trailing != null)
+                      Text(
+                        trailing!,
+                        style: Txt.caption(
+                          c: onTap != null ? Brand.indigo : h.muted,
+                        ),
+                      ),
+                    if (onTap != null)
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                        color: Brand.indigo,
+                      ),
+                    ?action,
+                  ],
+                ),
               ),
             ),
           ),
           const SizedBox(height: Space.x2),
-          padded ? Padding(padding: const EdgeInsets.symmetric(horizontal: Space.page), child: child) : child,
+          padded
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.page),
+                  child: child,
+                )
+              : child,
         ],
       ),
     );
@@ -421,8 +582,14 @@ class _Section extends StatelessWidget {
 List<String> _prompts(AppState state, DateTime now) {
   final out = <String>[];
   final today = DateTime(now.year, now.month, now.day);
-  final moment = state.digest.moments.where((m) => m.cluster.calendarTitle != null).firstOrNull;
-  if (moment != null) out.add('${moment.cluster.calendarTitle} on ${DateFormat('d MMM').format(moment.day)}');
+  final moment = state.digest.moments
+      .where((m) => m.cluster.calendarTitle != null)
+      .firstOrNull;
+  if (moment != null) {
+    out.add(
+      '${moment.cluster.calendarTitle} on ${DateFormat('d MMM').format(moment.day)}',
+    );
+  }
   final days = state.digest.days;
   if (days.isNotEmpty) {
     final d = days.first.from;
@@ -441,7 +608,12 @@ List<String> _prompts(AppState state, DateTime now) {
 }
 
 class _Prompts extends StatelessWidget {
-  const _Prompts({super.key, required this.prompts, required this.onPick, required this.onPickDay});
+  const _Prompts({
+    super.key,
+    required this.prompts,
+    required this.onPick,
+    required this.onPickDay,
+  });
   final List<String> prompts;
   final ValueChanged<String> onPick;
   final VoidCallback onPickDay;
@@ -458,7 +630,11 @@ class _Prompts extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: Space.x2),
         itemBuilder: (_, j) => j == 0
             ? ActionChip(
-                avatar: const Icon(Icons.calendar_month_rounded, size: 16, color: Colors.white),
+                avatar: const Icon(
+                  Icons.calendar_month_rounded,
+                  size: 16,
+                  color: Colors.white,
+                ),
                 label: Text('Pick a day', style: Txt.caption(c: Colors.white)),
                 backgroundColor: Brand.indigo,
                 side: BorderSide.none,
@@ -471,13 +647,13 @@ class _Prompts extends StatelessWidget {
   }
 
   Widget _chip(Hue h, int i) => ActionChip(
-          avatar: Icon(Icons.north_west_rounded, size: 15, color: Brand.indigo),
-          label: Text(prompts[i], style: Txt.caption(c: h.ink)),
-          backgroundColor: h.surface,
-          side: BorderSide(color: h.line),
-          shape: const StadiumBorder(),
-          onPressed: () => onPick(prompts[i]),
-        );
+    avatar: Icon(Icons.north_west_rounded, size: 15, color: Brand.indigo),
+    label: Text(prompts[i], style: Txt.caption(c: h.ink)),
+    backgroundColor: h.surface,
+    side: BorderSide(color: h.line),
+    shape: const StadiumBorder(),
+    onPressed: () => onPick(prompts[i]),
+  );
 }
 
 class _Stats extends StatelessWidget {
@@ -490,49 +666,87 @@ class _Stats extends StatelessWidget {
     final h = Hue.of(context);
     final now = state.clock();
     final today = DateTime(now.year, now.month, now.day);
-    final from = range == _Range.today ? today : today.subtract(const Duration(days: 13));
-    final inRange = state.signals.where((s) => !s.time.isBefore(from) && s.time.isBefore(today.add(const Duration(days: 1)))).toList();
+    final from = range == _Range.today
+        ? today
+        : today.subtract(const Duration(days: 13));
+    final inRange = state.signals
+        .where(
+          (s) =>
+              !s.time.isBefore(from) &&
+              s.time.isBefore(today.add(const Duration(days: 1))),
+        )
+        .toList();
     final places = <String>{
       for (final s in inRange)
-        if (s.geo != null) state.places.at(s.geo)?.name ?? '${s.geo!.lat.toStringAsFixed(2)},${s.geo!.lng.toStringAsFixed(2)}'
-        else if (s.kind == SignalKind.location && s.place != null) s.place!,
+        if (s.geo != null)
+          state.places.at(s.geo)?.name ??
+              '${s.geo!.lat.toStringAsFixed(2)},${s.geo!.lng.toStringAsFixed(2)}'
+        else if (s.kind == SignalKind.location && s.place != null)
+          s.place!,
     };
-    final photoList = inRange.where((s) => s.kind == SignalKind.photo || s.kind == SignalKind.screenshot).toList();
+    final photoList = inRange
+        .where(
+          (s) => s.kind == SignalKind.photo || s.kind == SignalKind.screenshot,
+        )
+        .toList();
     final photos = photoList.length;
     final voice = inRange.where((s) => s.kind == SignalKind.voice).length;
 
-    Widget stat(int n, String label, Color tone, {VoidCallback? onTap}) => Expanded(
+    Widget stat(int n, String label, Color tone, {VoidCallback? onTap}) =>
+        Expanded(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
             child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CountUp(n, key: ValueKey('$label$n${range.name}'), style: Txt.s(30, w: 760, h: 1.1, ls: -0.8, c: tone)),
-              Row(children: [
-                Text(label, style: Txt.caption(c: h.muted)),
-                if (onTap != null) Icon(Icons.chevron_right_rounded, size: 16, color: h.muted),
-              ]),
-            ],
-          ),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CountUp(
+                  n,
+                  key: ValueKey('$label$n${range.name}'),
+                  style: Txt.s(30, w: 760, h: 1.1, ls: -0.8, c: tone),
+                ),
+                Row(
+                  children: [
+                    Text(label, style: Txt.caption(c: h.muted)),
+                    if (onTap != null)
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: h.muted,
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
         );
 
     return Group(
       padding: const EdgeInsets.all(Space.x3),
       children: [
-        Row(children: [
-          stat(inRange.length, 'signals', h.ink),
-          stat(places.length, 'places', h.evidence),
-          stat(photos, 'photos', Brand.orange,
-              onTap: photos == 0 ? null : () => showPhotoGallery(context, photoList, title: range == _Range.today ? 'Today' : 'Last 14 days')),
-          stat(voice, 'voice', h.inferredInk),
-        ]),
+        Row(
+          children: [
+            stat(inRange.length, 'signals', h.ink),
+            stat(places.length, 'places', h.evidence),
+            stat(
+              photos,
+              'photos',
+              Brand.orange,
+              onTap: photos == 0
+                  ? null
+                  : () => showPhotoGallery(
+                      context,
+                      photoList,
+                      title: range == _Range.today ? 'Today' : 'Last 14 days',
+                    ),
+            ),
+            stat(voice, 'voice', h.inferredInk),
+          ],
+        ),
       ],
     );
   }
 }
-
 
 class _EmptyCard extends StatelessWidget {
   const _EmptyCard({required this.onSample, required this.onSources});
@@ -552,17 +766,28 @@ class _EmptyCard extends StatelessWidget {
             children: [
               Text('Nothing on this phone yet', style: Txt.headline(c: h.ink)),
               const SizedBox(height: Space.x1),
-              Text('Load a sample day to try it, or add your own photos, calendar and chats.',
-                  style: Txt.bodyRegular(c: h.muted)),
+              Text(
+                'Load a sample day to try it, or add your own photos, calendar and chats.',
+                style: Txt.bodyRegular(c: h.muted),
+              ),
               const SizedBox(height: Space.x3),
-              Wrap(spacing: Space.x2, children: [
-                FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: Brand.orange, foregroundColor: Colors.white),
-                  onPressed: onSample,
-                  child: const Text('Load sample day'),
-                ),
-                TextButton(onPressed: onSources, child: const Text('Add my own')),
-              ]),
+              Wrap(
+                spacing: Space.x2,
+                children: [
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Brand.orange,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: onSample,
+                    child: const Text('Load sample day'),
+                  ),
+                  TextButton(
+                    onPressed: onSources,
+                    child: const Text('Add my own'),
+                  ),
+                ],
+              ),
             ],
           ),
         ],
