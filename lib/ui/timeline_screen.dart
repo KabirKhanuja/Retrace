@@ -14,6 +14,9 @@ import 'widgets/kit.dart';
 import 'widgets/story_cards.dart';
 import 'widgets/timeline_extras.dart';
 import 'widgets/timeline_list.dart';
+import 'widgets/day_summary.dart';
+import '../ingest/device.dart';
+import '../ingest/importers.dart';
 
 const _geminiKey = String.fromEnvironment('GEMINI_API_KEY');
 const _geminiModel = String.fromEnvironment(
@@ -208,10 +211,14 @@ class _TimelineScreenState extends State<TimelineScreen> {
       }
       DateTime? near;
       for (final d in counts.keys) {
-        if (near == null || (d.difference(r.from).abs() < near.difference(r.from).abs())) near = d;
+        if (near == null ||
+            (d.difference(r.from).abs() < near.difference(r.from).abs())) {
+          near = d;
+        }
       }
       body = _Message(
-        title: 'Nothing on file for ${DateFormat('EEEE d MMMM').format(r.from)}',
+        title:
+            'Nothing on file for ${DateFormat('EEEE d MMMM').format(r.from)}',
         text: near == null
             ? 'Retrace only shows what it can find. Add photos, a calendar or location history that covers this day.'
             : 'Retrace only shows what it can find. The closest day with signals is ${DateFormat('EEEE d MMMM').format(near)}.',
@@ -221,11 +228,36 @@ class _TimelineScreenState extends State<TimelineScreen> {
           children: [
             if (near != null)
               FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: Brand.orange, foregroundColor: Colors.white),
-                onPressed: () => state.ask('Reconstruct ${DateFormat('d MMMM').format(near!)}'),
-                child: Text('Show ${DateFormat('EEE d MMM').format(near)} (${counts[near]})'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Brand.orange,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => state.ask(
+                  'Reconstruct ${DateFormat('d MMMM').format(near!)}',
+                ),
+                child: Text(
+                  'Show ${DateFormat('EEE d MMM').format(near)} (${counts[near]})',
+                ),
               ),
-            OutlinedButton(onPressed: widget.onSources, child: const Text('Add sources')),
+            if (Device.android)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.photo_outlined, size: 18),
+                onPressed: state.busy != null
+                    ? null
+                    : () async {
+                        final n = await Importers(state).photosForDay(r.from);
+                        if (n != null && n > 0 && state.question != null) {
+                          await state.ask(state.question!);
+                        }
+                      },
+                label: Text(
+                  'Scan photos from ${DateFormat('d MMM').format(r.from)}',
+                ),
+              ),
+            OutlinedButton(
+              onPressed: widget.onSources,
+              child: const Text('Add sources'),
+            ),
           ],
         ),
       );
@@ -415,6 +447,27 @@ class _TimelineScreenState extends State<TimelineScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
                   Space.page,
+                  Space.x3,
+                  Space.page,
+                  0,
+                ),
+                child: DaySummary(
+                  r: r,
+                  cloudText: cloudSummary,
+                  cloudLoading: cloudLoading,
+                  cloudError: cloudError,
+                  exporting: exporting,
+                  onExport: () => _export(r, summary),
+                  onCloud: _geminiKey.isEmpty || cloudSummary != null
+                      ? null
+                      : () => _cloud(r),
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Space.page,
                   Space.x4,
                   Space.page,
                   0,
@@ -474,6 +527,27 @@ class _TimelineScreenState extends State<TimelineScreen> {
                 child: SourceMix(key: TourKeys.tlMix, r: r),
               ),
             ),
+            if (Device.android)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Space.page,
+                    Space.x3,
+                    Space.page,
+                    0,
+                  ),
+                  child: PhoneUseCard(
+                    r: r,
+                    busy: state.busy != null,
+                    onConnect: () async {
+                      final n = await Importers(state).screenTime();
+                      if (n != null && n > 0 && state.question != null) {
+                        await state.ask(state.question!);
+                      }
+                    },
+                  ),
+                ),
+              ),
             if (_people(r).isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(
@@ -486,25 +560,6 @@ class _TimelineScreenState extends State<TimelineScreen> {
                   child: _People(people: _people(r)),
                 ),
               ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  Space.page,
-                  Space.x3,
-                  Space.page,
-                  0,
-                ),
-                child: _Summary(
-                  text: summary,
-                  cloud: cloudSummary != null,
-                  loading: cloudLoading,
-                  error: cloudError,
-                  onCloud: _geminiKey.isEmpty || cloudSummary != null
-                      ? null
-                      : () => _cloud(r),
-                ),
-              ),
-            ),
           ],
           if (query.isEmpty)
             SliverToBoxAdapter(
@@ -666,116 +721,6 @@ class _People extends StatelessWidget {
                   ),
               ],
             ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _Summary extends StatefulWidget {
-  const _Summary({
-    required this.text,
-    required this.cloud,
-    required this.loading,
-    this.error,
-    this.onCloud,
-  });
-  final String text;
-  final bool cloud;
-  final bool loading;
-  final String? error;
-  final VoidCallback? onCloud;
-
-  @override
-  State<_Summary> createState() => _SummaryState();
-}
-
-class _SummaryState extends State<_Summary> {
-  bool open = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final h = Hue.of(context);
-    final w = widget;
-    final text = w.text,
-        cloud = w.cloud,
-        loading = w.loading,
-        error = w.error,
-        onCloud = w.onCloud;
-    return Group(
-      padding: const EdgeInsets.fromLTRB(
-        Space.x3,
-        Space.x3,
-        Space.x3,
-        Space.x1,
-      ),
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  cloud ? Icons.cloud_outlined : Icons.phone_iphone_rounded,
-                  size: 16,
-                  color: h.muted,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  cloud ? 'Summary by Gemini' : 'Summary, on this phone',
-                  style: Txt.caption(c: h.muted),
-                ),
-              ],
-            ),
-            const SizedBox(height: Space.x2),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: Text(
-                text,
-                style: Txt.bodyRegular(c: h.ink),
-                maxLines: open ? null : 3,
-                overflow: open ? null : TextOverflow.ellipsis,
-              ),
-            ),
-            Row(
-              children: [
-                TextButton(
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(0, 40),
-                  ),
-                  onPressed: () => setState(() => open = !open),
-                  child: Text(open ? 'Less' : 'More'),
-                ),
-                const Spacer(),
-                if (onCloud != null && !loading)
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size(0, 40),
-                    ),
-                    onPressed: onCloud,
-                    icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                    label: const Text('Rewrite with Gemini'),
-                  ),
-              ],
-            ),
-            if (loading) ...[
-              const SizedBox(height: Space.x3),
-              const LinearProgressIndicator(minHeight: 3),
-              const SizedBox(height: Space.x1),
-              Text(
-                'Sending the timeline as text. Photos and audio stay here.',
-                style: Txt.caption(c: h.muted),
-              ),
-            ],
-            if (error != null) ...[
-              const SizedBox(height: Space.x2),
-              Text(error, style: Txt.caption(c: h.conflictInk)),
-            ],
           ],
         ),
       ],
