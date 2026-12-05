@@ -12,6 +12,7 @@ import '../theme/tokens.dart';
 import 'widgets/agent_blob.dart';
 import 'widgets/home_sections.dart';
 import 'tour.dart';
+import 'widgets/chime.dart';
 import 'widgets/kit.dart';
 import 'widgets/photo_gallery.dart';
 import 'widgets/week_chart.dart';
@@ -76,6 +77,7 @@ class _AskScreenState extends State<AskScreen> {
   void _stopListening() {
     _listenUntil = DateTime(0);
     speech.stop();
+    Chime.stop();
     if (mounted) setState(() => mode = BlobMode.idle);
   }
 
@@ -88,6 +90,7 @@ class _AskScreenState extends State<AskScreen> {
         if (mounted && mode == BlobMode.listening && !_submitted) _listen();
       });
     } else {
+      Chime.stop();
       setState(() => mode = BlobMode.idle);
     }
   }
@@ -96,6 +99,7 @@ class _AskScreenState extends State<AskScreen> {
     if (_submitted) return;
     _submitted = true;
     _listenUntil = DateTime(0);
+    Chime.stop();
     setState(() => mode = BlobMode.thinking);
     Future.delayed(const Duration(milliseconds: 600), () {
       if (!mounted) return;
@@ -160,6 +164,10 @@ class _AskScreenState extends State<AskScreen> {
       heard = '';
       mode = BlobMode.listening;
     });
+    // Play the cue first so the microphone does not pick it up.
+    await Chime.start();
+    await Future.delayed(const Duration(milliseconds: 260));
+    if (!mounted || mode != BlobMode.listening) return;
     await _listen();
   }
 
