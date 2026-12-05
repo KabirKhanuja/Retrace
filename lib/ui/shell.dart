@@ -44,7 +44,7 @@ class _AppShellState extends State<AppShell> {
   Future<void> runTour(TourKind kind) async {
     await tour.start(kind);
     if (!mounted) return;
-    if (kind == TourKind.full) go(0);
+    if (kind == TourKind.full || kind == TourKind.welcome) go(0);
     final state = AppScope.read(context);
     if (!state.guideSeen) state.setGuideSeen(true);
   }
@@ -71,7 +71,7 @@ class _AppShellState extends State<AppShell> {
       if (state.persist && !state.guideSeen) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           Future.delayed(const Duration(milliseconds: 900), () {
-            if (mounted) runTour(TourKind.full);
+            if (mounted) runTour(TourKind.welcome);
           });
         });
       }
