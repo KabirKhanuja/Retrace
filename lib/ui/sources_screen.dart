@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../ingest/device.dart';
 import '../ingest/importers.dart';
 import '../ingest/sample_day.dart';
 import '../main.dart';
 import '../model/signal.dart';
 import '../theme/tokens.dart';
+import 'tour.dart';
 import 'voice_note_sheet.dart';
 import 'widgets/kit.dart';
 
@@ -57,9 +59,12 @@ class SourcesScreen extends StatelessWidget {
       (SignalKind.photo, 'Camera roll, with time and place', 'Scan', scanPhotos),
       (SignalKind.screenshot, 'Found when photos are scanned', '', null),
       (SignalKind.voice, 'Dictate what is happening', 'Record', () => showVoiceNoteSheet(context, state)),
-      (SignalKind.calendar, '.ics export from any calendar', 'Import', () => report(im.calendarFile(), 'events')),
-      (SignalKind.location, 'Google Maps Timeline export', 'Import', () => report(im.locationHistory(), 'location records')),
-      (SignalKind.message, 'WhatsApp "Export chat" file', 'Import', chat),
+      Device.android
+          ? (SignalKind.calendar, 'Google Calendar and others on this phone', 'Connect', () => report(im.phoneCalendar(), 'events'))
+          : (SignalKind.calendar, '.ics export from any calendar', 'Import', () => report(im.calendarFile(), 'events')),
+      (SignalKind.location, 'Timeline export from phone Settings', 'Import', () => report(im.locationHistory(), 'location records')),
+      if (Device.android) (SignalKind.app, 'Which apps you used, and when', 'Import', () => report(im.screenTime(), 'app sessions')),
+      (SignalKind.message, 'WhatsApp chat export', 'Import', chat),
       (SignalKind.document, 'Any file, dated by when it was saved', 'Add', () => report(im.documents(), 'documents')),
     ];
 
@@ -93,7 +98,10 @@ class SourcesScreen extends StatelessWidget {
           ],
           Group(children: [
             for (final (kind, hint, action, onTap) in rows)
-              _SourceRow(kind: kind, hint: hint, signals: by[kind]!, action: action, onTap: state.busy == null ? onTap : null),
+              KeyedSubtree(
+                key: _tourKey[kind],
+                child: _SourceRow(kind: kind, hint: hint, signals: by[kind]!, action: action, onTap: state.busy == null ? onTap : null),
+              ),
           ]),
           const SizedBox(height: Space.x3),
           Padding(
@@ -103,7 +111,7 @@ class SourcesScreen extends StatelessWidget {
               style: Txt.caption(c: h.muted),
             ),
           ),
-          const SizedBox(height: Space.x4),
+          const SizedBox(height: Space.x3),
           if (state.signals.isEmpty)
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: Brand.orange, foregroundColor: Colors.white),
@@ -134,6 +142,15 @@ class SourcesScreen extends StatelessWidget {
     );
   }
 }
+
+final _tourKey = <SignalKind, GlobalKey>{
+  SignalKind.photo: TourKeys.srcPhotos,
+  SignalKind.calendar: TourKeys.srcCalendar,
+  SignalKind.location: TourKeys.srcLocation,
+  SignalKind.message: TourKeys.srcMessages,
+  SignalKind.app: TourKeys.srcApps,
+  SignalKind.voice: TourKeys.srcVoice,
+};
 
 class _SourceRow extends StatelessWidget {
   const _SourceRow({required this.kind, required this.hint, required this.signals, required this.action, this.onTap});
@@ -174,3 +191,4 @@ class _SourceRow extends StatelessWidget {
     );
   }
 }
+

@@ -33,6 +33,15 @@ class AppState extends ChangeNotifier {
   final PlaceBook places = PlaceBook();
 
   bool ready = false;
+
+  /// Whether the Sources step-by-step guide was finished or skipped.
+  bool guideSeen = false;
+
+  Future<void> setGuideSeen(bool v) async {
+    guideSeen = v;
+    notifyListeners();
+    await _save();
+  }
   ThemeMode themeMode = ThemeMode.light;
 
   /// The last question and its reconstruction (shown on the Timeline tab).
@@ -84,6 +93,8 @@ class AppState extends ChangeNotifier {
         signals
           ..clear()
           ..addAll((j['signals'] as List).map((e) => Signal.fromJson(e as Map<String, dynamic>)));
+        guideSeen = j['guideSeen'] == true;
+        themeMode = ThemeMode.values.firstWhere((m) => m.name == j['theme'], orElse: () => ThemeMode.light);
         for (final p in (j['places'] as List? ?? const [])) {
           places.add(NamedPlace.fromJson(p as Map<String, dynamic>));
         }
@@ -102,6 +113,8 @@ class AppState extends ChangeNotifier {
     await f.writeAsString(jsonEncode({
       'signals': [for (final s in signals) s.toJson()],
       'places': [for (final p in places.places) p.toJson()],
+      'guideSeen': guideSeen,
+      'theme': themeMode.name,
     }));
   }
 
@@ -149,6 +162,12 @@ class AppState extends ChangeNotifier {
       reconstructing = false;
       notifyListeners();
     }
+  }
+
+  Future<void> setTheme(ThemeMode m) async {
+    themeMode = m;
+    notifyListeners();
+    await _save();
   }
 
   void cycleTheme(Brightness now) {

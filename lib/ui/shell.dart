@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../main.dart';
 import '../theme/tokens.dart';
 import 'ask_screen.dart';
+import 'settings_screen.dart';
 import 'sources_screen.dart';
 import 'timeline_screen.dart';
+import 'tour.dart';
 
 /// Three tabs under a floating bar: Ask, Timeline, Sources.
 class AppShell extends StatefulWidget {
@@ -28,6 +30,54 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  late final tour = TourRunner(context, goTab: _tourTab);
+  bool _autoTourChecked = false;
+
+  Future<void> _tourTab(int i) async {
+    if (tab != i) go(i);
+    final state = AppScope.read(context);
+    for (var k = 0; k < 40 && state.reconstructing; k++) {
+      await Future.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> runTour(TourKind kind) async {
+    await tour.start(kind);
+    if (!mounted) return;
+    if (kind == TourKind.full) go(0);
+    final state = AppScope.read(context);
+    if (!state.guideSeen) state.setGuideSeen(true);
+  }
+
+  Future<void> settings() async {
+    final a = await openSettings(context);
+    if (!mounted || a == null) return;
+    switch (a) {
+      case StartTour(:final kind):
+        await Future.delayed(const Duration(milliseconds: 350));
+        if (mounted) runTour(kind);
+      case OpenSources():
+        go(2);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // First launch on a real device: walk through the app once.
+    final state = AppScope.of(context);
+    if (!_autoTourChecked && state.ready) {
+      _autoTourChecked = true;
+      if (state.persist && !state.guideSeen) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          Future.delayed(const Duration(milliseconds: 900), () {
+            if (mounted) runTour(TourKind.full);
+          });
+        });
+      }
+    }
+  }
+
   Future<void> ask(String q) async {
     go(1);
     await AppScope.read(context).ask(q);
@@ -36,7 +86,7 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      AskScreen(onAsk: ask, onSources: () => go(2)),
+      AskScreen(onAsk: ask, onSources: () => go(2), onSettings: settings),
       TimelineScreen(onAskTab: () => go(0), onSources: () => go(2)),
       const SourcesScreen(),
     ];
@@ -62,7 +112,7 @@ class _AppShellState extends State<AppShell> {
             child: SafeArea(
               top: false,
               minimum: const EdgeInsets.only(bottom: Space.x3),
-              child: Center(child: _TabBar(index: tab, onTap: go)),
+              child: Center(child: _TabBar(key: TourKeys.tabBar, index: tab, onTap: go)),
             ),
           ),
         ],
@@ -72,7 +122,7 @@ class _AppShellState extends State<AppShell> {
 }
 
 class _TabBar extends StatelessWidget {
-  const _TabBar({required this.index, required this.onTap});
+  const _TabBar({super.key, required this.index, required this.onTap});
   final int index;
   final ValueChanged<int> onTap;
 
