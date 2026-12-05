@@ -2,12 +2,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../../engine/place_book.dart';
 import '../../model/reconstruction.dart';
 import '../../model/signal.dart';
 import '../../theme/tokens.dart';
 import 'kit.dart';
+import 'photo_gallery.dart';
+import 'route_map.dart';
+import '../../ingest/device.dart';
 
 /// Four headline numbers for the moment.
 class GlanceRow extends StatelessWidget {
@@ -100,6 +104,7 @@ class RouteCard extends StatefulWidget {
 
 class _RouteCardState extends State<RouteCard> {
   int? picked;
+  bool expanded = false;
 
   @override
   Widget build(BuildContext context) {
@@ -124,30 +129,44 @@ class _RouteCardState extends State<RouteCard> {
               ],
             ),
             const SizedBox(height: Space.x2),
-            LayoutBuilder(
-              builder: (context, box) {
-                final size = Size(box.maxWidth, 170);
-                final pts = _project(stops, size);
-                return GestureDetector(
-                  onTapDown: (d) {
-                    var best = 0;
-                    var bd = double.infinity;
-                    for (var i = 0; i < pts.length; i++) {
-                      final dd = (pts[i] - d.localPosition).distance;
-                      if (dd < bd) {
-                        bd = dd;
-                        best = i;
-                      }
-                    }
-                    setState(() => picked = best);
-                  },
-                  child: CustomPaint(
-                    size: size,
-                    painter: _RoutePainter(
-                      pts,
-                      sel,
-                      h,
-                      stops.map((c) => c.place ?? c.label).toList(),
+            FutureBuilder<bool>(
+              future: Device.hasMapsKey(),
+              builder: (context, snap) {
+                if (snap.data != true) return _painted(context, stops, sel, h);
+                // One native map, expanded in place. Opening a second map on
+                // a new page breaks rendering on some Android GPUs.
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(Radii.tile),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOutCubic,
+                    height: expanded ? 460 : 210,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: RouteMap(
+                            stops: stops,
+                            selected: sel,
+                            interactive: expanded,
+                            onSelect: (i) => setState(() => picked = i),
+                            onTap: expanded
+                                ? null
+                                : () => setState(() => expanded = true),
+                          ),
+                        ),
+                        Positioned(
+                          right: 8,
+                          top: 8,
+                          child: CircleBtn(
+                            icon: expanded
+                                ? Icons.close_fullscreen_rounded
+                                : Icons.open_in_full_rounded,
+                            tooltip: expanded ? 'Shrink map' : 'Expand map',
+                            size: 38,
+                            onTap: () => setState(() => expanded = !expanded),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 );
@@ -191,6 +210,41 @@ class _RouteCardState extends State<RouteCard> {
       ],
     );
   }
+
+  Widget _painted(
+    BuildContext context,
+    List<EventCluster> stops,
+    int sel,
+    Hue h,
+  ) => LayoutBuilder(
+    builder: (context, box) {
+      final size = Size(box.maxWidth, 170);
+      final pts = _project(stops, size);
+      return GestureDetector(
+        onTapDown: (d) {
+          var best = 0;
+          var bd = double.infinity;
+          for (var i = 0; i < pts.length; i++) {
+            final dd = (pts[i] - d.localPosition).distance;
+            if (dd < bd) {
+              bd = dd;
+              best = i;
+            }
+          }
+          setState(() => picked = best);
+        },
+        child: CustomPaint(
+          size: size,
+          painter: _RoutePainter(
+            pts,
+            sel,
+            h,
+            stops.map((c) => c.place ?? c.label).toList(),
+          ),
+        ),
+      );
+    },
+  );
 
   Widget _legend(Hue h, Color c, String t) => Row(
     children: [
@@ -328,6 +382,13 @@ class _SourceMixState extends State<SourceMix> {
       ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
     final total = counts.values.fold<int>(0, (a, b) => a + b);
     final sel = picked ?? kinds.first;
+    final photos = [
+      for (final s in widget.r.signals.values)
+        if (s.kind == SignalKind.photo || s.kind == SignalKind.screenshot) s,
+    ]..sort((a, b) => a.time.compareTo(b.time));
+    final title = photos.isEmpty
+        ? ''
+        : DateFormat('EEEE d MMMM').format(photos.first.time);
     return Group(
       padding: const EdgeInsets.all(Space.x3),
       children: [
@@ -409,6 +470,32 @@ class _SourceMixState extends State<SourceMix> {
                   ),
               ],
             ),
+            if (photos.isNotEmpty) ...[
+              const SizedBox(height: Space.x3),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => showPhotoGallery(context, photos, title: title),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < math.min(4, photos.length); i++)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: PhotoThumb(photos[i], size: 48, radius: 10),
+                      ),
+                    const Spacer(),
+                    Text(
+                      photos.length > 4 ? '+${photos.length - 4} more' : 'Open',
+                      style: Txt.caption(c: Brand.indigo),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Brand.indigo,
+                      size: 20,
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ],
