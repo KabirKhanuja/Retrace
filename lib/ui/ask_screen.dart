@@ -6,11 +6,13 @@ import 'package:intl/intl.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import '../data/app_state.dart';
+import '../data/digest.dart';
 import '../main.dart';
 import '../model/signal.dart';
 import '../theme/tokens.dart';
 import 'widgets/agent_blob.dart';
 import 'widgets/home_sections.dart';
+import 'moments_screen.dart';
 import 'tour.dart';
 import 'widgets/chime.dart';
 import 'widgets/kit.dart';
@@ -56,6 +58,25 @@ class _AskScreenState extends State<AskScreen> {
     ctl.dispose();
     focus.dispose();
     super.dispose();
+  }
+
+  void _openMoment(Moment m) => widget.onAsk(m.cluster.calendarTitle != null
+      ? 'What happened during ${m.cluster.calendarTitle} on ${DateFormat('d MMMM yyyy').format(m.day)}'
+      : 'Reconstruct ${DateFormat('d MMMM yyyy').format(m.day)}');
+
+  /// Pick any day on a calendar and retrace it straight away.
+  Future<void> _pickDay() async {
+    final now = AppScope.read(context).clock();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = await showDatePicker(
+      context: context,
+      firstDate: DateTime(now.year - 5),
+      lastDate: today,
+      initialDate: today,
+      helpText: 'Retrace a day',
+    );
+    if (day == null || !mounted) return;
+    widget.onAsk('Reconstruct ${DateFormat('d MMMM yyyy').format(day)}');
   }
 
   void _submit(String q) {
@@ -252,6 +273,7 @@ class _AskScreenState extends State<AskScreen> {
               ctl.text = q;
               ctl.selection = TextSelection.collapsed(offset: q.length);
             }),
+            onPickDay: _pickDay,
           ),
           const SizedBox(height: Space.x3),
           Center(key: TourKeys.askOrb, child: AgentBlob(mode: mode, level: level, onTap: _talk)),
@@ -279,12 +301,11 @@ class _AskScreenState extends State<AskScreen> {
             _Section(
               padded: false,
               title: 'Moments',
-              trailing: state.digest.moments.isEmpty ? null : '${state.digest.moments.length}',
+              trailing: state.digest.moments.isEmpty ? null : 'See all ${state.digest.moments.length}',
+              onTap: state.digest.moments.isEmpty ? null : () => openMoments(context, state.digest.moments, _openMoment),
               child: MomentsCarousel(
                 moments: state.digest.moments,
-                onOpen: (m) => widget.onAsk(m.cluster.calendarTitle != null
-                    ? 'What happened during ${m.cluster.calendarTitle} on ${DateFormat('d MMMM').format(m.day)}'
-                    : 'Reconstruct ${DateFormat('d MMMM').format(m.day)}'),
+                onOpen: _openMoment,
               ),
             ),
             _Section(
@@ -318,7 +339,31 @@ class _AskScreenState extends State<AskScreen> {
                   WeekChart(
                     signals: state.signals,
                     today: now,
-                    onRetrace: (d) => widget.onAsk('Reconstruct ${DateFormat('d MMMM').format(d)}'),
+                    onRetrace: (d) => widget.onAsk('Reconstruct ${DateFormat('d MMMM yyyy').format(d)}'),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.x3),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _pickDay,
+                            icon: const Icon(Icons.calendar_month_rounded, size: 18),
+                            label: const Text('Pick a day', maxLines: 1, softWrap: false),
+                            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10)),
+                          ),
+                        ),
+                        const SizedBox(width: Space.x2),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: widget.onSources,
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('Add sources', maxLines: 1, softWrap: false),
+                            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10)),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -332,9 +377,10 @@ class _AskScreenState extends State<AskScreen> {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child, this.trailing, this.action, this.padded = true});
+  const _Section({required this.title, required this.child, this.trailing, this.action, this.padded = true, this.onTap});
   final String title;
   final String? trailing;
+  final VoidCallback? onTap;
   final Widget? action;
   final Widget child;
   final bool padded;
@@ -349,13 +395,18 @@ class _Section extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.page),
-            child: SizedBox(
-              height: 44,
-              child: Row(children: [
-                Expanded(child: Text(title, style: Txt.headline(c: h.ink))),
-                if (trailing != null) Text(trailing!, style: Txt.caption(c: h.muted)),
-                ?action,
-              ]),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: SizedBox(
+                height: 44,
+                child: Row(children: [
+                  Expanded(child: Text(title, style: Txt.headline(c: h.ink))),
+                  if (trailing != null) Text(trailing!, style: Txt.caption(c: onTap != null ? Brand.indigo : h.muted)),
+                  if (onTap != null) const Icon(Icons.chevron_right_rounded, size: 20, color: Brand.indigo),
+                  ?action,
+                ]),
+              ),
             ),
           ),
           const SizedBox(height: Space.x2),
@@ -390,9 +441,10 @@ List<String> _prompts(AppState state, DateTime now) {
 }
 
 class _Prompts extends StatelessWidget {
-  const _Prompts({super.key, required this.prompts, required this.onPick});
+  const _Prompts({super.key, required this.prompts, required this.onPick, required this.onPickDay});
   final List<String> prompts;
   final ValueChanged<String> onPick;
+  final VoidCallback onPickDay;
 
   @override
   Widget build(BuildContext context) {
@@ -402,19 +454,30 @@ class _Prompts extends StatelessWidget {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: Space.page),
-        itemCount: prompts.length,
+        itemCount: prompts.length + 1,
         separatorBuilder: (_, _) => const SizedBox(width: Space.x2),
-        itemBuilder: (_, i) => ActionChip(
+        itemBuilder: (_, j) => j == 0
+            ? ActionChip(
+                avatar: const Icon(Icons.calendar_month_rounded, size: 16, color: Colors.white),
+                label: Text('Pick a day', style: Txt.caption(c: Colors.white)),
+                backgroundColor: Brand.indigo,
+                side: BorderSide.none,
+                shape: const StadiumBorder(),
+                onPressed: onPickDay,
+              )
+            : _chip(h, j - 1),
+      ),
+    );
+  }
+
+  Widget _chip(Hue h, int i) => ActionChip(
           avatar: Icon(Icons.north_west_rounded, size: 15, color: Brand.indigo),
           label: Text(prompts[i], style: Txt.caption(c: h.ink)),
           backgroundColor: h.surface,
           side: BorderSide(color: h.line),
           shape: const StadiumBorder(),
           onPressed: () => onPick(prompts[i]),
-        ),
-      ),
-    );
-  }
+        );
 }
 
 class _Stats extends StatelessWidget {
