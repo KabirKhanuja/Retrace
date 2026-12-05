@@ -11,11 +11,14 @@ import '../model/signal.dart';
 import '../theme/tokens.dart';
 import 'widgets/agent_blob.dart';
 import 'widgets/home_sections.dart';
+import 'tour.dart';
 import 'widgets/kit.dart';
+import 'widgets/photo_gallery.dart';
 import 'widgets/week_chart.dart';
 
 class AskScreen extends StatefulWidget {
-  const AskScreen({super.key, required this.onAsk, required this.onSources});
+  const AskScreen({super.key, required this.onAsk, required this.onSources, required this.onSettings});
+  final VoidCallback onSettings;
   final ValueChanged<String> onAsk;
   final VoidCallback onSources;
 
@@ -61,25 +64,85 @@ class _AskScreenState extends State<AskScreen> {
     }
     focus.unfocus();
     widget.onAsk(q.trim());
+    ctl.clear();
+  }
+
+  /// Listening stays open for up to 20 s. Android's recognizer gives up after
+  /// a few seconds of silence, so it is restarted until words arrive, the
+  /// window closes, or the orb is tapped again.
+  DateTime _listenUntil = DateTime(0);
+  bool _submitted = false;
+
+  void _stopListening() {
+    _listenUntil = DateTime(0);
+    speech.stop();
+    if (mounted) setState(() => mode = BlobMode.idle);
+  }
+
+  void _onSpeechEnded() {
+    if (!mounted || mode != BlobMode.listening || _submitted) return;
+    if (heard.trim().isNotEmpty) {
+      _finish();
+    } else if (DateTime.now().isBefore(_listenUntil)) {
+      Future.delayed(const Duration(milliseconds: 150), () {
+        if (mounted && mode == BlobMode.listening && !_submitted) _listen();
+      });
+    } else {
+      setState(() => mode = BlobMode.idle);
+    }
+  }
+
+  void _finish() {
+    if (_submitted) return;
+    _submitted = true;
+    _listenUntil = DateTime(0);
+    setState(() => mode = BlobMode.thinking);
+    Future.delayed(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      setState(() => mode = BlobMode.idle);
+      _submit(heard);
+    });
+  }
+
+  Future<void> _listen() async {
+    try {
+      await speech.listen(
+        onResult: (r) {
+          if (!mounted || _submitted) return;
+          setState(() => heard = r.recognizedWords);
+          if (r.finalResult && heard.trim().isNotEmpty) _finish();
+        },
+        onSoundLevelChange: (db) => level = ((db + 2) / 12).clamp(0.0, 1.0),
+        listenOptions: SpeechListenOptions(
+          partialResults: true,
+          cancelOnError: false,
+          listenMode: ListenMode.dictation,
+          listenFor: _listenUntil.difference(DateTime.now()),
+          pauseFor: const Duration(seconds: 5),
+        ),
+      );
+    } catch (_) {
+      _onSpeechEnded();
+    }
   }
 
   Future<void> _talk() async {
     if (mode == BlobMode.listening) {
-      await speech.stop();
-      setState(() => mode = BlobMode.idle);
+      if (heard.trim().isNotEmpty) {
+        speech.stop();
+        _finish();
+      } else {
+        _stopListening();
+      }
       return;
     }
     try {
       speechReady = speechReady ||
           await speech.initialize(
             onStatus: (s) {
-              if ((s == 'done' || s == 'notListening') && mounted && mode == BlobMode.listening) {
-                setState(() => mode = BlobMode.idle);
-              }
+              if (s == 'done' || s == 'notListening') _onSpeechEnded();
             },
-            onError: (_) {
-              if (mounted) setState(() => mode = BlobMode.idle);
-            },
+            onError: (_) => _onSpeechEnded(),
           );
     } catch (_) {
       speechReady = false;
@@ -91,29 +154,13 @@ class _AskScreenState extends State<AskScreen> {
       );
       return;
     }
+    _submitted = false;
+    _listenUntil = DateTime.now().add(const Duration(seconds: 20));
     setState(() {
       heard = '';
       mode = BlobMode.listening;
     });
-    await speech.listen(
-      onResult: (r) {
-        setState(() => heard = r.recognizedWords);
-        if (r.finalResult && heard.trim().isNotEmpty) {
-          setState(() => mode = BlobMode.thinking);
-          Future.delayed(const Duration(milliseconds: 600), () {
-            if (!mounted) return;
-            setState(() => mode = BlobMode.idle);
-            _submit(heard);
-          });
-        }
-      },
-      onSoundLevelChange: (db) => level = ((db + 2) / 12).clamp(0.0, 1.0),
-      listenOptions: SpeechListenOptions(
-        partialResults: true,
-        listenFor: const Duration(seconds: 30),
-        pauseFor: const Duration(seconds: 3),
-      ),
-    );
+    await _listen();
   }
 
   @override
@@ -133,7 +180,7 @@ class _AskScreenState extends State<AskScreen> {
     final range = this.range ??
         (state.signals.any((s) => !s.time.isBefore(today0)) ? _Range.today : _Range.twoWeeks);
     final caption = switch (mode) {
-      BlobMode.listening => heard.isEmpty ? 'Listening…' : '"$heard"',
+      BlobMode.listening => heard.isEmpty ? 'Listening… tap the orb when done' : '"$heard"',
       BlobMode.thinking => 'Retracing…',
       BlobMode.idle => 'Touch the orb to talk',
     };
@@ -156,15 +203,17 @@ class _AskScreenState extends State<AskScreen> {
                 ),
                 const Spacer(),
                 CircleBtn(
-                  icon: Theme.of(context).brightness == Brightness.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                  tooltip: 'Switch theme',
-                  onTap: () => state.cycleTheme(Theme.of(context).brightness),
+                  key: TourKeys.askSettings,
+                  icon: Icons.tune_rounded,
+                  tooltip: 'Settings',
+                  onTap: widget.onSettings,
                 ),
               ],
             ),
           ),
           const SizedBox(height: Space.x4),
           Padding(
+            key: TourKeys.askSearch,
             padding: const EdgeInsets.symmetric(horizontal: Space.page),
             child: TextField(
               controller: ctl,
@@ -187,8 +236,17 @@ class _AskScreenState extends State<AskScreen> {
               ),
             ),
           ),
-          const SizedBox(height: Space.x4),
-          Center(child: AgentBlob(mode: mode, level: level, onTap: _talk)),
+          const SizedBox(height: Space.x2),
+          _Prompts(
+            key: TourKeys.askPrompts,
+            prompts: _prompts(state, now),
+            onPick: (q) => setState(() {
+              ctl.text = q;
+              ctl.selection = TextSelection.collapsed(offset: q.length);
+            }),
+          ),
+          const SizedBox(height: Space.x3),
+          Center(key: TourKeys.askOrb, child: AgentBlob(mode: mode, level: level, onTap: _talk)),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 200),
             child: Padding(
@@ -234,7 +292,7 @@ class _AskScreenState extends State<AskScreen> {
                   ],
                 ),
               ),
-              child: _Stats(state: state, range: range),
+              child: KeyedSubtree(key: TourKeys.askStats, child: _Stats(state: state, range: range)),
             ),
             _Section(
               padded: false,
@@ -300,6 +358,57 @@ class _Section extends StatelessWidget {
   }
 }
 
+/// Two or three ready-made questions drawn from what is actually on file.
+List<String> _prompts(AppState state, DateTime now) {
+  final out = <String>[];
+  final today = DateTime(now.year, now.month, now.day);
+  final moment = state.digest.moments.where((m) => m.cluster.calendarTitle != null).firstOrNull;
+  if (moment != null) out.add('${moment.cluster.calendarTitle} on ${DateFormat('d MMM').format(moment.day)}');
+  final days = state.digest.days;
+  if (days.isNotEmpty) {
+    final d = days.first.from;
+    final day = DateTime(d.year, d.month, d.day);
+    final ago = today.difference(day).inDays;
+    out.add(switch (ago) {
+      0 => 'What did I do today?',
+      1 => 'What did I do yesterday?',
+      < 7 => 'What happened last ${DateFormat('EEEE').format(day)}?',
+      _ => 'What did I do on ${DateFormat('d MMMM').format(day)}?',
+    });
+  }
+  if (out.length < 3) out.add('Where was I yesterday evening?');
+  if (out.length < 3) out.add('What happened last week?');
+  return out.take(3).toList();
+}
+
+class _Prompts extends StatelessWidget {
+  const _Prompts({super.key, required this.prompts, required this.onPick});
+  final List<String> prompts;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: Space.page),
+        itemCount: prompts.length,
+        separatorBuilder: (_, _) => const SizedBox(width: Space.x2),
+        itemBuilder: (_, i) => ActionChip(
+          avatar: Icon(Icons.north_west_rounded, size: 15, color: Brand.indigo),
+          label: Text(prompts[i], style: Txt.caption(c: h.ink)),
+          backgroundColor: h.surface,
+          side: BorderSide(color: h.line),
+          shape: const StadiumBorder(),
+          onPressed: () => onPick(prompts[i]),
+        ),
+      ),
+    );
+  }
+}
+
 class _Stats extends StatelessWidget {
   const _Stats({required this.state, required this.range});
   final AppState state;
@@ -317,16 +426,24 @@ class _Stats extends StatelessWidget {
         if (s.geo != null) state.places.at(s.geo)?.name ?? '${s.geo!.lat.toStringAsFixed(2)},${s.geo!.lng.toStringAsFixed(2)}'
         else if (s.kind == SignalKind.location && s.place != null) s.place!,
     };
-    final photos = inRange.where((s) => s.kind == SignalKind.photo || s.kind == SignalKind.screenshot).length;
+    final photoList = inRange.where((s) => s.kind == SignalKind.photo || s.kind == SignalKind.screenshot).toList();
+    final photos = photoList.length;
     final voice = inRange.where((s) => s.kind == SignalKind.voice).length;
 
-    Widget stat(int n, String label, Color tone) => Expanded(
-          child: Column(
+    Widget stat(int n, String label, Color tone, {VoidCallback? onTap}) => Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               CountUp(n, key: ValueKey('$label$n${range.name}'), style: Txt.s(30, w: 760, h: 1.1, ls: -0.8, c: tone)),
-              Text(label, style: Txt.caption(c: h.muted)),
+              Row(children: [
+                Text(label, style: Txt.caption(c: h.muted)),
+                if (onTap != null) Icon(Icons.chevron_right_rounded, size: 16, color: h.muted),
+              ]),
             ],
+          ),
           ),
         );
 
@@ -336,7 +453,8 @@ class _Stats extends StatelessWidget {
         Row(children: [
           stat(inRange.length, 'signals', h.ink),
           stat(places.length, 'places', h.evidence),
-          stat(photos, 'photos', Brand.orange),
+          stat(photos, 'photos', Brand.orange,
+              onTap: photos == 0 ? null : () => showPhotoGallery(context, photoList, title: range == _Range.today ? 'Today' : 'Last 14 days')),
           stat(voice, 'voice', h.inferredInk),
         ]),
       ],
