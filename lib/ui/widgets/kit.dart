@@ -17,6 +17,7 @@ import '../../theme/tokens.dart';
       SignalKind.location => (color: const Color(0xFF2E7DD1), icon: Icons.place_outlined),
       SignalKind.message => (color: const Color(0xFF1F9E7A), icon: Icons.chat_bubble_outline_rounded),
       SignalKind.document => (color: const Color(0xFF8A57C7), icon: Icons.description_outlined),
+      SignalKind.app => (color: const Color(0xFFE0457B), icon: Icons.phone_android_rounded),
     };
 
 class KindTile extends StatelessWidget {

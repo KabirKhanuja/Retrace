@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 /// The kind of personal artefact a signal came from.
-enum SignalKind { photo, screenshot, voice, calendar, location, document, message }
+enum SignalKind { photo, screenshot, voice, calendar, location, document, message, app }
 
 extension SignalKindX on SignalKind {
   String get label => switch (this) {
@@ -12,6 +12,7 @@ extension SignalKindX on SignalKind {
         SignalKind.location => 'Location',
         SignalKind.document => 'Document',
         SignalKind.message => 'Message',
+        SignalKind.app => 'App use',
       };
 
   String get short => switch (this) {
@@ -22,6 +23,7 @@ extension SignalKindX on SignalKind {
         SignalKind.location => 'Places',
         SignalKind.document => 'Files',
         SignalKind.message => 'Chats',
+        SignalKind.app => 'Apps',
       };
 
   String get plural => switch (this) {
@@ -32,6 +34,7 @@ extension SignalKindX on SignalKind {
         SignalKind.location => 'Location history',
         SignalKind.document => 'Documents',
         SignalKind.message => 'Messages',
+        SignalKind.app => 'Screen time',
       };
 }
 
@@ -43,6 +46,7 @@ enum TimeSource {
   mediaStore,
   filenameStamp,
   chatExport,
+  usageStats,
   locationHistory,
   calendar,
   fileModified,
@@ -56,6 +60,7 @@ extension TimeSourceX on TimeSource {
         TimeSource.mediaStore => 0.93,
         TimeSource.filenameStamp => 0.93,
         TimeSource.chatExport => 0.92,
+        TimeSource.usageStats => 0.96,
         TimeSource.locationHistory => 0.9,
         TimeSource.calendar => 0.55,
         TimeSource.fileModified => 0.5,
@@ -67,6 +72,7 @@ extension TimeSourceX on TimeSource {
         TimeSource.mediaStore => 'Media library capture date',
         TimeSource.filenameStamp => 'Timestamp in file name',
         TimeSource.chatExport => 'Chat export timestamp',
+        TimeSource.usageStats => 'Android screen time',
         TimeSource.locationHistory => 'Location history',
         TimeSource.calendar => 'Calendar (scheduled time)',
         TimeSource.fileModified => 'File modified date',

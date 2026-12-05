@@ -1,10 +1,12 @@
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import '../data/app_state.dart';
 import '../model/signal.dart';
+import 'device.dart';
 import 'parsers.dart';
 
 /// Device-side importers. Each one reads local files or the media library,
@@ -48,6 +50,33 @@ class Importers {
           if (s != null) out.add(s);
         }
         return state.add(out);
+      });
+
+  /// Reads the phone's calendars (Google Calendar syncs into these) for the
+  /// last 90 days and the coming week.
+  Future<int?> phoneCalendar() => state.run('Calendar', () async {
+        final now = state.clock();
+        try {
+          final events = await Device.calendarEvents(now.subtract(const Duration(days: 90)), now.add(const Duration(days: 7)));
+          return state.add(events);
+        } on PlatformException catch (e) {
+          throw ImportDenied(e.code == 'denied' ? 'Calendar access was not granted. Allow it in Settings to read your calendar.' : 'Calendar could not be read: ${e.message}');
+        }
+      });
+
+  /// Screen time: which apps were in the foreground over the last 7 days
+  /// (Android keeps roughly a week of usage events).
+  Future<int?> screenTime() => state.run('Screen time', () async {
+        final now = state.clock();
+        try {
+          return state.add(await Device.appUsage(now.subtract(const Duration(days: 7)), now));
+        } on PlatformException catch (e) {
+          if (e.code == 'no_access') {
+            await Device.openUsageSettings();
+            throw const ImportDenied('Allow usage access for Retrace, then tap Import again.');
+          }
+          throw ImportDenied('Screen time could not be read: ${e.message}');
+        }
       });
 
   Future<int?> calendarFile() => _pickText('Calendar import', ['ics'], (name, text) async {

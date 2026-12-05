@@ -13,6 +13,7 @@ class ReconstructionConfig {
     this.silentGap = const Duration(minutes: 60),
     this.maxSpeedKmh = 120,
     this.clockTolerance = const Duration(minutes: 10),
+    this.minAppSession = const Duration(minutes: 5),
   });
 
   /// A longer pause than this starts a new event, unless a location stay bridges it.
@@ -25,6 +26,9 @@ class ReconstructionConfig {
   final Duration silentGap;
   final double maxSpeedKmh;
   final Duration clockTolerance;
+
+  /// App-use sessions shorter than this are ignored.
+  final Duration minAppSession;
 }
 
 /// Rebuilds a timeline from raw signals in five deterministic passes:
@@ -65,6 +69,9 @@ class Reconstructor {
       ..sort((a, b) => a.time.compareTo(b.time));
     final inWindow = <Signal>[];
     for (final s in windowed) {
+      // Short app sessions are noise (checking a notification); keep the
+      // ones that say what the time was spent on.
+      if (s.kind == SignalKind.app && (s.end ?? s.time).difference(s.time) < cfg.minAppSession) continue;
       final dup = inWindow.any((x) =>
           x.kind == s.kind &&
           x.title == s.title &&
@@ -120,6 +127,7 @@ class Reconstructor {
           label: s.kind == SignalKind.location && s.geo != null
               ? 'Location fix ${places.describe(s.geo!)}'
               : s.title,
+          end: s.kind == SignalKind.app ? s.end : null,
           detail: s.detail,
           basis: EntryBasis.evidence,
           confidence: base,
@@ -437,7 +445,9 @@ class Reconstructor {
             id: id('c'),
             start: start,
             end: end,
-            label: place ?? cal?.title ?? 'Unplaced activity',
+            label: place ??
+                cal?.title ??
+                (ids.every((i) => byId[i]?.kind == SignalKind.app) ? 'On your phone' : 'Unplaced activity'),
             place: place,
             centroid: centroid,
             calendarTitle: cal?.title,
