@@ -5,6 +5,7 @@ import '../../model/reconstruction.dart';
 import '../../model/signal.dart';
 import '../../theme/tokens.dart';
 import 'kit.dart';
+import 'story_viewer.dart';
 
 sealed class Story {
   const Story(this.time);
@@ -17,11 +18,26 @@ class OverviewStory extends Story {
 }
 
 class PlaceStory extends Story {
-  PlaceStory(this.c, this.photos, this.signalCount, {required this.focus}) : super(c.start);
-  final EventCluster c;
-  final List<Signal> photos;
-  final int signalCount;
+  PlaceStory(this.clusters, this.signals, {required this.focus})
+    : super(clusters.first.start);
+
+  /// Neighbouring clusters with the same name are shown as one card.
+  final List<EventCluster> clusters;
+  final List<Signal> signals;
   final bool focus;
+
+  EventCluster get c => clusters.first;
+  DateTime get start => clusters.first.start;
+  DateTime get end => clusters.last.end;
+  String get name => c.place ?? c.label;
+  String? get calendarTitle =>
+      clusters.map((c) => c.calendarTitle).whereType<String>().firstOrNull;
+  List<Signal> get photos => signals
+      .where(
+        (s) => s.kind == SignalKind.photo || s.kind == SignalKind.screenshot,
+      )
+      .toList();
+  int get signalCount => signals.length;
 }
 
 class ConflictStory extends Story {
@@ -38,10 +54,29 @@ class SilenceStory extends Story {
 List<Story> buildStories(Reconstruction r) {
   final out = <Story>[OverviewStory(r)];
   final rest = <Story>[];
+  final groups = <List<EventCluster>>[];
   for (final c in r.clusters) {
-    final sigs = c.signalIds.map((id) => r.signals[id]).whereType<Signal>().toList();
-    final photos = sigs.where((s) => s.kind == SignalKind.photo || s.kind == SignalKind.screenshot).toList();
-    rest.add(PlaceStory(c, photos, sigs.length, focus: c.calendarTitle != null && c.calendarTitle == r.focusTitle));
+    final last = groups.isEmpty ? null : groups.last.last;
+    if (last != null && (last.place ?? last.label) == (c.place ?? c.label)) {
+      groups.last.add(c);
+    } else {
+      groups.add([c]);
+    }
+  }
+  for (final g in groups) {
+    final sigs = [
+      for (final c in g)
+        ...c.signalIds.map((id) => r.signals[id]).whereType<Signal>(),
+    ]..sort((a, b) => a.time.compareTo(b.time));
+    rest.add(
+      PlaceStory(
+        g,
+        sigs,
+        focus: g.any(
+          (c) => c.calendarTitle != null && c.calendarTitle == r.focusTitle,
+        ),
+      ),
+    );
   }
   rest.addAll(r.contradictions.map(ConflictStory.new));
   if (r.gaps.isNotEmpty) {
@@ -85,8 +120,16 @@ class _StoryCarouselState extends State<StoryCarousel> {
             itemCount: stories.length,
             onPageChanged: (i) => setState(() => page = i),
             itemBuilder: (_, i) => Padding(
-              padding: EdgeInsets.only(left: i == 0 ? Space.page : Space.x2 + 2, right: i == stories.length - 1 ? Space.page : 0),
-              child: _StoryCard(story: stories[i], onConflict: widget.onConflict),
+              padding: EdgeInsets.only(
+                left: i == 0 ? Space.page : Space.x2 + 2,
+                right: i == stories.length - 1 ? Space.page : 0,
+              ),
+              child: _StoryCard(
+                story: stories[i],
+                onConflict: widget.onConflict,
+                onOpen: (st) =>
+                    showStory(context, widget.r, st is PlaceStory ? st : null),
+              ),
             ),
           ),
         ),
@@ -113,15 +156,76 @@ class _StoryCarouselState extends State<StoryCarousel> {
 }
 
 class _StoryCard extends StatelessWidget {
-  const _StoryCard({required this.story, required this.onConflict});
+  const _StoryCard({
+    required this.story,
+    required this.onConflict,
+    required this.onOpen,
+  });
   final Story story;
   final ValueChanged<Contradiction> onConflict;
+  final ValueChanged<Story> onOpen;
+
+  Widget _place(PlaceStory p, Color fg, Color soft) {
+    final dur = p.end.difference(p.start);
+    final photos = p.photos;
+    final named = p.c.place != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          p.start == p.end ? hm(p.start) : '${hm(p.start)} – ${hm(p.end)}',
+          style: Txt.micro(c: soft),
+        ),
+        const SizedBox(height: Space.x2),
+        Text(
+          named && dur.inMinutes > 0
+              ? '${durationLabel(dur)} at ${p.name}'
+              : p.name,
+          style: Txt.title(c: fg),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: Space.x1),
+        Text(
+          p.calendarTitle ??
+              [
+                if (photos.isNotEmpty)
+                  '${photos.length} ${photos.length == 1 ? 'photo' : 'photos'}',
+                if (!named && dur.inMinutes > 0) durationLabel(dur),
+                if (photos.isEmpty) '${p.signalCount} signals',
+              ].join(', '),
+          style: Txt.caption(c: soft),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const Spacer(),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (final ph in photos.take(3))
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: PhotoThumb(
+                  ph,
+                  size: 40,
+                  radius: 10,
+                  border: fg.withValues(alpha: 0.5),
+                ),
+              ),
+            const Spacer(),
+            Icon(Icons.play_circle_fill_rounded, color: fg, size: 30),
+          ],
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final (bg, fg) = switch (story) {
       OverviewStory() => (Brand.navy, Colors.white),
-      PlaceStory(:final focus) => (focus ? Brand.indigo : const Color(0xFF4D47C2), Colors.white),
+      PlaceStory(:final focus, :final start) =>
+        focus ? (Brand.indigo, Colors.white) : partOfDayColors(start),
       ConflictStory() => (Brand.orange, Colors.white),
       SilenceStory() => (Brand.yellow, Brand.navy),
     };
@@ -129,64 +233,50 @@ class _StoryCard extends StatelessWidget {
 
     final Widget content = switch (story) {
       OverviewStory(:final r) => _overview(r, fg, soft),
-      PlaceStory(:final c, :final photos, :final signalCount) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(c.start == c.end ? hm(c.start) : '${hm(c.start)} – ${hm(c.end)}', style: Txt.micro(c: soft)),
-            const SizedBox(height: Space.x2),
-            Text(
-              c.start == c.end ? 'At ${c.place ?? c.label}' : '${durationLabel(c.end.difference(c.start))} at ${c.place ?? c.label}',
-              style: Txt.title(c: fg),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (c.calendarTitle != null) ...[
-              const SizedBox(height: Space.x1),
-              Text(c.calendarTitle!, style: Txt.caption(c: soft), maxLines: 1, overflow: TextOverflow.ellipsis),
-            ],
-            const Spacer(),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final p in photos.take(3))
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: PhotoThumb(p, size: 40, radius: 10, border: Colors.white.withValues(alpha: 0.6)),
-                  ),
-                const Spacer(),
-                Text('$signalCount signals', style: Txt.caption(c: soft)),
-              ],
-            ),
-          ],
-        ),
+      PlaceStory() => _place(story as PlaceStory, fg, soft),
       ConflictStory(:final x) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
               Icon(Icons.error_outline_rounded, size: 16, color: soft),
               const SizedBox(width: 6),
               Text('Conflict at ${hm(x.time)}', style: Txt.micro(c: soft)),
-            ]),
-            const SizedBox(height: Space.x2),
-            Text(x.headline, style: Txt.headline(c: fg), maxLines: 3, overflow: TextOverflow.ellipsis),
-            const Spacer(),
-            Row(children: [
+            ],
+          ),
+          const SizedBox(height: Space.x2),
+          Text(
+            x.headline,
+            style: Txt.headline(c: fg),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const Spacer(),
+          Row(
+            children: [
               Text('See how it was resolved', style: Txt.caption(c: fg)),
               const SizedBox(width: 4),
               Icon(Icons.arrow_forward_rounded, size: 16, color: fg),
-            ]),
-          ],
-        ),
+            ],
+          ),
+        ],
+      ),
       SilenceStory(:final g) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${hm(g.start)} – ${hm(g.end)}', style: Txt.micro(c: soft)),
-            const SizedBox(height: Space.x2),
-            Text('${durationLabel(g.length)} with no signals', style: Txt.title(c: fg)),
-            const Spacer(),
-            Text('Left blank on purpose. Nothing is guessed here.', style: Txt.caption(c: soft)),
-          ],
-        ),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${hm(g.start)} – ${hm(g.end)}', style: Txt.micro(c: soft)),
+          const SizedBox(height: Space.x2),
+          Text(
+            '${durationLabel(g.length)} with no signals',
+            style: Txt.title(c: fg),
+          ),
+          const Spacer(),
+          Text(
+            'Left blank on purpose. Nothing is guessed here.',
+            style: Txt.caption(c: soft),
+          ),
+        ],
+      ),
     };
 
     return Semantics(
@@ -196,8 +286,15 @@ class _StoryCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(Radii.card),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: story is ConflictStory ? () => onConflict((story as ConflictStory).x) : null,
-          child: Padding(padding: const EdgeInsets.all(Space.page), child: content),
+          onTap: switch (story) {
+            ConflictStory(:final x) => () => onConflict(x),
+            SilenceStory() => null,
+            _ => () => onOpen(story),
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(Space.page),
+            child: content,
+          ),
         ),
       ),
     );
@@ -217,25 +314,46 @@ class _StoryCard extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(DateFormat('EEEE d MMMM').format(r.from), style: Txt.micro(c: soft)),
+            Text(
+              DateFormat('EEEE d MMMM').format(r.from),
+              style: Txt.micro(c: soft),
+            ),
             const SizedBox(height: Space.x2),
             Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
-                CountUp(r.clusters.length, style: Txt.s(44, w: 760, h: 1, ls: -1.5, c: fg)),
+                CountUp(
+                  places.isEmpty ? r.clusters.length : places.length,
+                  style: Txt.s(44, w: 760, h: 1, ls: -1.5, c: fg),
+                ),
                 const SizedBox(width: 6),
-                Text(r.clusters.length == 1 ? 'place' : 'places', style: Txt.headline(c: soft)),
+                Text(
+                  places.isEmpty
+                      ? (r.clusters.length == 1 ? 'moment' : 'moments')
+                      : (places.length == 1 ? 'place' : 'places'),
+                  style: Txt.headline(c: soft),
+                ),
               ],
             ),
             const SizedBox(height: Space.x1),
-            Text('${hm(r.from)} – ${hm(r.to.subtract(const Duration(minutes: 1)))}', style: Txt.caption(c: soft)),
-            const Spacer(),
             Text(
-              r.contradictions.isEmpty
-                  ? '${r.signals.length} signals, all consistent'
-                  : '${r.signals.length} signals, ${r.contradictions.length} don\'t add up',
-              style: Txt.caption(c: fg),
+              '${hm(r.from)} – ${hm(r.to.subtract(const Duration(minutes: 1)))}',
+              style: Txt.caption(c: soft),
+            ),
+            const Spacer(),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    r.contradictions.isEmpty
+                        ? '${r.signals.length} signals, all consistent'
+                        : '${r.signals.length} signals, ${r.contradictions.length} don\'t add up',
+                    style: Txt.caption(c: fg),
+                  ),
+                ),
+                Icon(Icons.play_circle_fill_rounded, color: fg, size: 30),
+              ],
             ),
           ],
         ),
@@ -254,12 +372,20 @@ class _RoutePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size s) {
     if (clusters.isEmpty) return;
-    final lats = clusters.map((c) => c.centroid!.lat), lngs = clusters.map((c) => c.centroid!.lng);
-    final minLat = lats.reduce((a, b) => a < b ? a : b), maxLat = lats.reduce((a, b) => a > b ? a : b);
-    final minLng = lngs.reduce((a, b) => a < b ? a : b), maxLng = lngs.reduce((a, b) => a > b ? a : b);
-    final span = [maxLat - minLat, maxLng - minLng, 1e-4].reduce((a, b) => a > b ? a : b);
+    final lats = clusters.map((c) => c.centroid!.lat),
+        lngs = clusters.map((c) => c.centroid!.lng);
+    final minLat = lats.reduce((a, b) => a < b ? a : b),
+        maxLat = lats.reduce((a, b) => a > b ? a : b);
+    final minLng = lngs.reduce((a, b) => a < b ? a : b),
+        maxLng = lngs.reduce((a, b) => a > b ? a : b);
+    final span = [
+      maxLat - minLat,
+      maxLng - minLng,
+      1e-4,
+    ].reduce((a, b) => a > b ? a : b);
     Offset p(EventCluster c) {
-      final x = (c.centroid!.lng - minLng) / span, y = (maxLat - c.centroid!.lat) / span;
+      final x = (c.centroid!.lng - minLng) / span,
+          y = (maxLat - c.centroid!.lat) / span;
       return Offset(10 + x * (s.width - 20), 10 + y * (s.height - 20));
     }
 
@@ -272,14 +398,31 @@ class _RoutePainter extends CustomPainter {
       final a = pts[i - 1], b = pts[i];
       final d = (b - a).distance;
       for (var t = 0.0; t < d; t += 8) {
-        canvas.drawLine(a + (b - a) * (t / d), a + (b - a) * ((t + 4).clamp(0, d) / d), dash);
+        canvas.drawLine(
+          a + (b - a) * (t / d),
+          a + (b - a) * ((t + 4).clamp(0, d) / d),
+          dash,
+        );
       }
     }
     for (var i = 0; i < pts.length; i++) {
-      canvas.drawCircle(pts[i], i == pts.length - 1 ? 6 : 4.5, Paint()..color = fg);
+      canvas.drawCircle(
+        pts[i],
+        i == pts.length - 1 ? 6 : 4.5,
+        Paint()..color = fg,
+      );
     }
   }
 
   @override
   bool shouldRepaint(_RoutePainter o) => o.clusters != clusters || o.fg != fg;
 }
+
+/// Card colours by the time of day the moment began.
+(Color, Color) partOfDayColors(DateTime t) => switch (t.hour) {
+  < 5 => (Brand.navy, Colors.white),
+  < 12 => (const Color(0xFFFFB547), Brand.navy),
+  < 17 => (Brand.orange, Colors.white),
+  < 21 => (Brand.indigo, Colors.white),
+  _ => (const Color(0xFF241D7A), Colors.white),
+};

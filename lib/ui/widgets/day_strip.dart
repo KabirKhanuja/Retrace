@@ -17,6 +17,32 @@ class DayStrip extends StatefulWidget {
 
 class _DayStripState extends State<DayStrip> {
   double? x; // 0–1 scrub position
+  bool touched = false;
+
+  /// Start on the first thing that happened, so the pointer is visible
+  /// before the strip is ever touched.
+  double? _first() {
+    final r = widget.r;
+    if (r.entries.isEmpty) return null;
+    final t = r.entries.map((e) => e.time).reduce((a, b) => a.isBefore(b) ? a : b);
+    final span = r.to.difference(r.from).inSeconds;
+    return span <= 0 ? null : (t.difference(r.from).inSeconds / span).clamp(0.0, 1.0);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    x = _first();
+  }
+
+  @override
+  void didUpdateWidget(DayStrip old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.r, widget.r)) {
+      x = _first();
+      touched = false;
+    }
+  }
 
   DateTime _at(double f) {
     final r = widget.r;
@@ -47,7 +73,10 @@ class _DayStripState extends State<DayStrip> {
         ? null
         : r.clusters.where((c) => !t.isBefore(c.start) && !t.isAfter(c.end)).map((c) => c.place ?? c.label).firstOrNull;
 
-    void scrub(double dx, double w) => setState(() => x = (dx / w).clamp(0.0, 1.0));
+    void scrub(double dx, double w) => setState(() {
+          touched = true;
+          x = (dx / w).clamp(0.0, 1.0);
+        });
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -82,6 +111,15 @@ class _DayStripState extends State<DayStrip> {
                               ),
                           ],
                         ),
+                      ),
+                      AnimatedOpacity(
+                        duration: const Duration(milliseconds: 200),
+                        opacity: touched ? 0 : 1,
+                        child: Row(children: [
+                          Icon(Icons.swipe_rounded, size: 18, color: Brand.orange),
+                          const SizedBox(width: 4),
+                          Text('Drag', style: Txt.micro(c: Brand.orange)),
+                        ]),
                       ),
                     ],
                   ),
