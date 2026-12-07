@@ -1,66 +1,171 @@
+<div align="center">
+
+<img src="docs/logo.png" width="96" alt="Retrace logo">
+
 # Retrace
 
-Submission for SNH'26, App Development track, **AD-05: LifeCache (Personal Experience Reconstruction Engine)**.
+**Ask about any moment of your life. Get it back as a timeline, with proof.**
 
-Retrace is an on-device engine that reconstructs a moment from scattered phone data (photos, screenshots, voice notes, calendar, location history, chat exports and files) and shows which parts are **direct evidence** and which are **inference**.
+Submission for **SpectoV National Hackathon SNH'26**, App Development track
+Problem **AD-05: LifeCache, Personal Experience Reconstruction Engine**
 
-> "What happened during my college presentation last Thursday?"
+![Flutter](https://img.shields.io/badge/Flutter-3.41-02569B?logo=flutter&logoColor=white)
+![Dart](https://img.shields.io/badge/Dart-3.11-0175C2?logo=dart&logoColor=white)
+![Android](https://img.shields.io/badge/Android-on--device-3DDC84?logo=android&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini-3.5%20Flash-FF653F?logo=googlegemini&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-48%20passing-3730AA)
 
-Retrace reads the date and topic from the question, matches it to a calendar slot, and rebuilds the window around it:
+</div>
+
+<br>
+
+<table>
+<tr>
+<td width="33%" align="center"><img src="docs/screens/ask.png" alt="Ask screen"><br><sub><b>Ask</b> by typing, tapping a suggestion or speaking in English, Hindi or Marathi</sub></td>
+<td width="33%" align="center"><img src="docs/screens/timeline.png" alt="Timeline with answer card"><br><sub><b>Timeline</b> with a direct answer on top and every claim linked to its evidence</sub></td>
+<td width="33%" align="center"><img src="docs/screens/sources.png" alt="Sources screen"><br><sub><b>Sources</b> read from the phone itself, nothing uploaded</sub></td>
+</tr>
+</table>
+
+---
+
+## The problem
+
+Our phones remember almost everything we do, but in pieces. A photo here, a voice note there, a calendar invite, a location ping, a WhatsApp message, an hour on an app. Each one sits in its own folder with its own clock, and none of them know about each other.
+
+AD-05 asks for an **on-device system that rebuilds an event from those fragments**:
+
+> *"What happened during my college presentation last Thursday?"*
+
+The answer has to be a timeline, and it has to be honest about which parts were **recorded** and which parts were **worked out**.
+
+## The solution
+
+Retrace reads the date and topic out of the question, gathers every signal around it, and runs a five-pass engine on the phone:
+
+```mermaid
+flowchart LR
+    A[Photos, recordings,<br>calendar, location,<br>chats, screen time] --> B[1. Align clocks]
+    B --> C[2. Cluster into moments]
+    C --> D[3. Score confidence]
+    D --> E[4. Infer missing steps]
+    E --> F[5. Resolve conflicts]
+    F --> G[Timeline<br>+ answer]
+```
+
+For the example question it produces something like this, with every row traceable back to the files behind it:
 
 | Time | Entry | Basis |
 |---|---|---|
-| 08:41 | Left Home | Evidence (location history) |
-| 08:41–09:12 | Travelled to VIT Pune campus | Inferred, 75% |
-| 09:12 | Arrived at VIT Pune campus | Evidence |
-| 10:00–10:45 | Final-year project presentation | Planned (calendar) |
-| 10:03 | Recorded a voice note | Evidence |
-| ~10:03 | Presentation began | Inferred from the first recording |
-| 10:24 | Friend's photo, EXIF said 04:54 | Conflict: UTC camera clock, corrected |
+| 08:41 | Left Home | **Recorded** (location history) |
+| 08:41 to 09:12 | Travelled to VIT Pune campus | Worked out, 75% |
+| 09:12 | Arrived at VIT Pune campus | **Recorded** |
+| 10:00 to 10:45 | Final-year project presentation | Planned (calendar) |
+| 10:03 | Recorded a voice note | **Recorded** |
+| ~10:03 | Presentation began | Worked out from the first recording |
+| 10:24 | Friend's photo, EXIF said 04:54 | Conflict: camera clock in UTC, corrected |
 | 11:30 | Debrief with project guide | Planned, **contested**: location puts you 6.9 km away |
 
-## What the prototype covers
+Tap any row to see the source files, both clocks and the reasoning.
 
-| Requirement | How |
+## What it covers
+
+| AD-05 asks for | How Retrace does it |
 |---|---|
-| Multimodal ingestion | Photo library scan (EXIF time + GPS, screenshot detection), dictated voice notes, `.ics` calendars, WhatsApp chat exports, Google Maps Timeline JSON, any file |
-| Temporal alignment | Every signal carries its clock source with a reliability score; clocks are reconciled before anything else |
-| Event clustering | Splits on time gaps over 30 min (unless a location stay bridges them) or movement over 500 m |
-| Evidence confidence | Starts from clock reliability (recorder 98%, EXIF 95% … file date 50%), lowered by conflicts |
-| Missing-event inference | Departures, travel (with speed sanity check), arrivals and event starts. Capped below the evidence they rest on |
-| Contradiction handling | Clock disagreements (time-zone offsets detected), calendar vs location, impossible travel. Each one shows its resolution |
-| Timeline reconstruction | Evidence, planned, inferred and conflict entries on one rail; silent gaps are shown, never filled |
+| **Multimodal data ingestion** | Photo library (EXIF time and GPS, screenshots detected), recordings and voice notes, the phone calendar (Google and Outlook calendars sync into it), screen time per app, `.ics` files, WhatsApp chat exports, Google Maps Timeline JSON, any document |
+| **Temporal event alignment** | Every signal carries its clock source and a reliability score (recorder 98%, EXIF 95% … file date 50%). Time-zone offsets in camera clocks are detected and corrected before anything else runs |
+| **Event clustering** | A new moment starts after a 30 min gap (unless a location stay bridges it) or a move of more than 500 m. Moments are named after the place, or the part of the day |
+| **Evidence confidence** | Starts from clock reliability and drops with every conflict. Shown as a percentage on each entry |
+| **Missing-event inference** | Departures, travel (with a speed sanity check), arrivals and event starts. An inference is always capped below the evidence it rests on |
+| **Contradiction handling** | Clocks that disagree, calendar vs location, impossible travel. Each conflict is shown with how it was resolved |
+| **Timeline reconstruction** | Recorded, planned, worked-out and conflict entries on one rail. Silent stretches are shown as gaps and never filled in |
 
-Tap any entry to see the files, both clocks and the reasoning behind it.
+## Answers in plain words
+
+Above the timeline, an answer card replies to the question directly.
+
+- **Gemini looks at the moment, not just the text.** It gets the timeline plus up to 10 small photos spread across the day (about two each for morning, afternoon, evening and night) and up to 2 short recordings.
+- **Recorded or worked out, on every point.** Each point links to the photos, recordings or events behind it.
+- **Any language.** Ask in Hindi, Marathi, Hinglish or English, typed or spoken, and the answer comes back in the same language.
+- **Guardrails.** Inappropriate questions are declined on the phone before anything is sent. Questions about self-harm get a caring reply with the Tele-MANAS helpline.
+- **No raw errors.** Offline, over the limit or a bad key, the card quietly falls back to an answer written on the phone.
+- **Saved answers.** Ask the same thing again and the saved answer shows at once, as long as the evidence has not changed.
+- **Bring your own model.** Settings, Answers takes your own key and model for Gemini or any OpenAI-compatible provider (OpenRouter, OpenAI, Groq, a local Ollama), or keeps answers on the phone only.
+
+While Gemini works, a small catch-the-moments game plays instead of a spinner, and if you have scrolled away, a pill tells you the answer is ready.
+
+## Also in the app
+
+- **Moments** as full-screen stories, with a route map and photo gallery for each one
+- **The day in short**: a colour-coded summary by part of the day, and phone use by app
+- **Search** inside a timeline, and **Export** as a designed PDF report
+- **Guided tours** that point at the real screen, for first launch and for each part of the app
+- Light and dark themes
 
 ## Privacy
 
-Signals are parsed and stored on the phone (`lifecache.json` in app storage). The engine is pure Dart with no network access. The optional Gemini summary sends only the finished timeline as text, never media, and only if you build with a key:
+Everything except the answer card happens on the phone. Signals are parsed, stored and reconstructed locally, and the engine is pure Dart with no network access. The answer card only sends the small sample described above, and it can be set to text only or switched off in Settings. Deleting signals in Retrace never touches your original photos or files.
 
-```
-flutter run --dart-define=GEMINI_API_KEY=your_key
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| App | Flutter 3.41, Dart 3.11, Material 3 |
+| Engine | Pure Dart: query parser (English, Hindi, Marathi dates), 5-pass reconstructor, place book |
+| Device data | Kotlin platform channel for `CalendarContract` and `UsageStatsManager`; `photo_manager` for photos and audio; `exif` |
+| Imports | `file_picker` for `.ics`, WhatsApp exports, Maps Timeline JSON and documents |
+| Voice | `speech_to_text` (platform recogniser, en-IN, hi-IN, mr-IN) |
+| Answers | Gemini API (`gemini-3.5-flash`, falling back to `gemini-3.5-flash-lite`) over REST with `http`, or any OpenAI-compatible API; `image` to shrink photos |
+| Maps | `google_maps_flutter` |
+| Report | `pdf` and `printing` |
+| Feel | `flutter_animate`, `mesh_gradient`, `siri_wave`, `audioplayers` |
+| Type | Plus Jakarta Sans (OFL) |
+
+## Run it
+
+Keys go in `android/local.properties`, which is git-ignored:
+
+```properties
+MAPS_API_KEY=...          # route map
+GEMINI_API_KEY=...        # answers
+GEMINI_API_KEY_DEMO=...   # optional, used with -PdemoKey
 ```
 
-## Run
-
-```
+```bash
 flutter pub get
-flutter test                 # 17 engine/parser tests + screen renders
-flutter run                  # Android
+flutter test                              # engine, parser, AI and screen tests
+flutter run                               # Android
+flutter build apk --release -PdemoKey     # release build with the demo key
 ```
 
-On first launch, tap **Load sample day** to see a full reconstruction.
+Without a Gemini key the app still works, and answers are written on the phone. On first launch, tap **Load sample day** to see a full reconstruction straight away.
 
-## Structure
+## Project layout
 
 ```
-lib/engine/     reconstructor (5 passes), query parser, place book, narrator
-lib/ingest/     parsers (ics, WhatsApp, Timeline, EXIF), device importers, sample day
-lib/model/      Signal, TimelineEntry, Contradiction, EventCluster, Gap
-lib/ui/         home, reconstruction, provenance sheet, voice note
-lib/theme/      tokens (8px spacing, palette, type) and Material 3 theme
+lib/
+  engine/   query parser, reconstructor (5 passes), place book, narrator
+  ai/       answerer, prompt and media sampling, guardrail, on-device answers, LLM client, saved answers
+  ingest/   parsers (ics, WhatsApp, Timeline, EXIF), device importers, sample day
+  model/    Signal, TimelineEntry, Contradiction, EventCluster, Gap
+  ui/       ask, timeline, moments, sources, settings, tours, PDF report
+  theme/    tokens (8 px spacing, palette, type) and theme
+android/    MainActivity.kt: calendar, screen time and key channels
+test/       engine, AI and golden screen tests
 ```
 
-## Third-party technology
+## Future work
 
-Flutter and Material 3 · `photo_manager` · `exif` · `file_picker` · `speech_to_text` (platform recogniser) · optional Gemini API (`gemini-2.5-flash`) for the summary. Fonts: Newsreader, IBM Plex Sans, IBM Plex Mono (OFL).
+- **Gmail and Outlook mail.** Tickets, invites and receipts are strong evidence of where you were. Reading mail needs Google's restricted `gmail.readonly` scope, which requires a security review, and a Microsoft Graph app for Outlook, so it was left out of the prototype. The plan is to fetch only matching messages and read them on the phone.
+- **More sources.** Health Connect (steps, workouts, sleep), Spotify history, payment SMS, Telegram and Instagram exports.
+- **Calendar accounts by name.** Show which Google and Outlook accounts are syncing into the phone calendar.
+- **Fully on-device answers** with Gemini Nano where the phone supports it.
+- **Background capture**, so a day can be rebuilt without importing anything.
+- **The whole app in other languages.** Answers and voice already are; buttons and labels are next.
+- **iOS.** The engine and UI are Flutter; the calendar, recordings and screen time bridges are Android-only today.
+
+---
+
+<div align="center">
+<sub>Built by <b>Kabir Singh Khanuja</b> for SNH'26</sub>
+</div>
