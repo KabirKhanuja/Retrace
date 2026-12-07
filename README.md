@@ -13,7 +13,6 @@ Problem **AD-05: LifeCache, Personal Experience Reconstruction Engine**
 ![Dart](https://img.shields.io/badge/Dart-3.11-0175C2?logo=dart&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-on--device-3DDC84?logo=android&logoColor=white)
 ![Gemini](https://img.shields.io/badge/Gemini-3.5%20Flash-FF653F?logo=googlegemini&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-48%20passing-3730AA)
 
 </div>
 
