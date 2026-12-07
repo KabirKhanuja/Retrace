@@ -102,6 +102,13 @@ class SettingsScreen extends StatelessWidget {
             section('Guides'),
             Group(children: [
               row(
+                icon: Icons.rule_rounded,
+                tone: Brand.orange,
+                title: 'How to get good answers',
+                sub: 'Six rules, one minute',
+                onTap: () => showRules(context),
+              ),
+              row(
                 icon: Icons.play_circle_outline_rounded,
                 tone: Brand.orange,
                 title: 'Full tour',
@@ -182,4 +189,63 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The ground rules: what Retrace needs before it can answer well.
+const _rules = [
+  (Icons.download_for_offline_outlined, 'Bring the day in first',
+      'Retrace only knows what you bring in. Ask about a day and it offers to bring that day in: photos, recordings, texts, app use and calendar, in one tap.'),
+  (Icons.event_rounded, 'One day at a time works best',
+      'Ask about a date ("3 Dec", "last Thursday", "5 दिसंबर"). Retrace reads the date and gathers everything around it.'),
+  (Icons.hourglass_top_rounded, 'Some sources forget',
+      'Android keeps screen time for about a week. Texts and recordings go back 60 days. Bring days in while they are fresh.'),
+  (Icons.location_on_outlined, 'Places need location',
+      'For a map, turn on location in your camera, or import your Google Maps Timeline in Sources.'),
+  (Icons.radio_button_checked_rounded, 'Recorded or worked out',
+      'A filled dot means a file shows it. A hollow dot means Retrace worked it out. Tap any line to see why.'),
+  (Icons.lock_outline_rounded, 'It stays on your phone',
+      'Nothing is uploaded, except the few small photos the answer card shows Gemini. Turn that off in Answer engine.'),
+];
+
+Future<void> showRules(BuildContext context) {
+  final h = Hue.of(context);
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: h.surface,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    builder: (ctx) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('How to get good answers', style: Txt.title(c: h.ink)),
+          const SizedBox(height: Space.x3),
+          for (var i = 0; i < _rules.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.x3),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: (i == 0 ? Brand.orange : Brand.indigo).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(_rules[i].$1, size: 21, color: i == 0 ? Brand.orange : Brand.indigo),
+                ),
+                const SizedBox(width: Space.x2),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${i + 1}. ${_rules[i].$2}', style: Txt.body(c: h.ink)),
+                    const SizedBox(height: 2),
+                    Text(_rules[i].$3, style: Txt.caption(c: h.muted)),
+                  ]),
+                ),
+              ]),
+            ),
+        ]),
+      ),
+    ),
+  );
 }
