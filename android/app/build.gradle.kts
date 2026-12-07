@@ -36,6 +36,9 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         // Google Maps key stays out of git: put MAPS_API_KEY=... in android/local.properties.
+        // The submitted build uses a separate key (pass -PdemoKey) so testing never spends the judges' quota.
+        val geminiVar = if (project.hasProperty("demoKey")) "GEMINI_API_KEY_DEMO" else "GEMINI_API_KEY"
+        manifestPlaceholders["geminiApiKey"] = localProps.getProperty(geminiVar) ?: (System.getenv(geminiVar) ?: "")
         manifestPlaceholders["mapsApiKey"] = localProps.getProperty("MAPS_API_KEY") ?: (System.getenv("MAPS_API_KEY") ?: "")
     }
 

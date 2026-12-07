@@ -32,6 +32,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "retrace/device").setMethodCallHandler { call, result ->
             when (call.method) {
                 "hasMapsKey" -> result.success(mapsKey().isNotBlank())
+                "geminiKey" -> result.success(metaString("retrace.gemini_key"))
                 "usage" -> {
                     if (!hasUsageAccess()) {
                         result.error("no_access", "Usage access is not granted.", null)
@@ -155,6 +156,13 @@ class MainActivity : FlutterActivity() {
             .filter { it.third - it.second >= 60_000L }
             .sortedBy { it.second }
             .map { mapOf("package" to it.first, "app" to label(it.first), "begin" to it.second, "end" to it.third) }
+    }
+
+    private fun metaString(name: String): String = try {
+        val info = packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+        info.metaData?.getString(name) ?: ""
+    } catch (e: Exception) {
+        ""
     }
 
     private fun mapsKey(): String = try {

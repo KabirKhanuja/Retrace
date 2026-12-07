@@ -14,6 +14,21 @@ class Device {
       ? _ch.invokeMethod<bool>('hasMapsKey').then((v) => v ?? false).catchError((_) => false)
       : Future.value(false);
 
+  static Future<String>? _gemini;
+
+  /// Gemini key baked into this build (GEMINI_API_KEY in local.properties),
+  /// or empty. A --dart-define of the same name also works, e.g. on web.
+  static Future<String> geminiKey() => _gemini ??= () async {
+        const define = String.fromEnvironment('GEMINI_API_KEY');
+        if (define.isNotEmpty) return define;
+        if (!android) return '';
+        try {
+          return await _ch.invokeMethod<String>('geminiKey') ?? '';
+        } catch (_) {
+          return '';
+        }
+      }();
+
   /// Events from every calendar synced to the phone (Google, Outlook, local).
   static Future<List<Signal>> calendarEvents(DateTime from, DateTime to) async {
     final raw = await _ch.invokeListMethod<Map>('events', {
