@@ -14,7 +14,10 @@ import 'voice_note_sheet.dart';
 import 'widgets/kit.dart';
 
 class SourcesScreen extends StatelessWidget {
-  const SourcesScreen({super.key});
+  const SourcesScreen({super.key, this.onAsk});
+
+  /// Asks a question and shows its timeline.
+  final Future<void> Function(String)? onAsk;
 
   @override
   Widget build(BuildContext context) {
@@ -175,11 +178,37 @@ class SourcesScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.x1),
             child: Text(
-              'Everything is read and stored on this phone. The optional Gemini summary sends only the finished timeline as text.',
+              'Everything is read and stored on this phone. Only the optional answer card sends a few small photos and the timeline to Gemini.',
               style: Txt.caption(c: h.muted),
             ),
           ),
           const SizedBox(height: Space.x3),
+          if (state.signals.isNotEmpty) ...[
+            Group(children: [
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: 4),
+                leading: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(color: Brand.orange.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.auto_stories_outlined, size: 20, color: Brand.orange),
+                ),
+                title: Text('Sample day', style: Txt.body(c: h.ink)),
+                subtitle: Text('A presentation day with places, a route and conflicts. Kept apart from your days.', style: Txt.caption(c: h.muted)),
+                trailing: Icon(Icons.chevron_right_rounded, color: h.muted),
+                onTap: state.busy != null
+                    ? null
+                    : () async {
+                        final n = await state.run('Sample day', state.loadSampleDay);
+                        final d = state.sampleOn;
+                        if (n == null || d == null) return;
+                        const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+                        await onAsk?.call('What happened during my college presentation on ${d.day} ${months[d.month - 1]}?');
+                      },
+              ),
+            ]),
+            const SizedBox(height: Space.x3),
+          ],
           if (state.signals.isEmpty)
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: Brand.orange, foregroundColor: Colors.white),

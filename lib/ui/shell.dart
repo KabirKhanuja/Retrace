@@ -88,7 +88,7 @@ class _AppShellState extends State<AppShell> {
     final pages = [
       AskScreen(onAsk: ask, onSources: () => go(2), onSettings: settings),
       TimelineScreen(onAskTab: () => go(0), onSources: () => go(2)),
-      const SourcesScreen(),
+      SourcesScreen(onAsk: ask),
     ];
     return Scaffold(
       body: Stack(

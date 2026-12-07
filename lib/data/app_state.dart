@@ -179,9 +179,22 @@ class AppState extends ChangeNotifier {
     return added;
   }
 
+  /// The Thursday the sample day was put on, once loaded.
+  DateTime? sampleOn;
+
+  /// Adds the sample day on the most recent Thursday that has none of the
+  /// person's own signals, so it never mixes with a real day.
   Future<int> loadSampleDay() {
     SampleDay.places.forEach(places.add);
-    return add(SampleDay.build(clock()));
+    var day = SampleDay.dayFor(clock());
+    bool taken(DateTime d) => signals.any((s) =>
+        !s.id.startsWith('demo-') && s.time.year == d.year && s.time.month == d.month && s.time.day == d.day);
+    for (var i = 0; i < 12 && taken(day); i++) {
+      day = day.subtract(const Duration(days: 7));
+    }
+    sampleOn = day;
+    // build() anchors to the Thursday before the given time.
+    return add(SampleDay.build(day.add(const Duration(days: 1, hours: 12))));
   }
 
   /// Clock override for tests and screenshots.
