@@ -52,17 +52,28 @@ class AppState extends ChangeNotifier {
     await _save();
   }
 
-  /// The asked day, when Retrace should offer to bring in that day's phone
-  /// data: a single past day, not scanned yet, with no photos on file.
+  /// Days the person said "Not now" to this session; their answer runs on
+  /// what is already there.
+  final dismissedDays = <String>{};
+
+  /// The asked day, when its phone data hasn't been brought in yet: a single
+  /// past day that was never scanned. Until it is brought in (or the person
+  /// says not now), the AI answer waits, so it never answers from nothing.
   DateTime? dayToBringIn(Reconstruction r) {
     if (!persist || !Device.android) return null;
     final day = DateTime(r.from.year, r.from.month, r.from.day);
     if (r.to.difference(r.from) > const Duration(days: 2)) return null;
     if (day.isAfter(clock())) return null;
     if (scannedDays.contains(dayKey(day))) return null;
-    final hasPhotos = signals.any((s) =>
-        (s.kind == SignalKind.photo || s.kind == SignalKind.screenshot) && !s.time.isBefore(r.from) && s.time.isBefore(r.to));
-    return hasPhotos ? null : day;
+    return day;
+  }
+
+  /// "Not now": answer from what is already on file.
+  Future<void> answerAnyway(DateTime day) async {
+    dismissedDays.add(dayKey(day));
+    final r = current, q = question;
+    if (r == null || q == null || answer != null || answering) return;
+    await _answer(q, r);
   }
 
   /// Language the voice orb listens in: en_IN, hi_IN or mr_IN.
@@ -221,6 +232,14 @@ class AppState extends ChangeNotifier {
     }
     final r = current;
     if (r == null) return;
+    // The day hasn't been brought in yet: wait for the person to bring it in
+    // (or say not now) instead of answering from nothing.
+    final day = dayToBringIn(r);
+    if (day != null && !dismissedDays.contains(dayKey(day))) return;
+    await _answer(q, r);
+  }
+
+  Future<void> _answer(String q, Reconstruction r) async {
     answering = true;
     notifyListeners();
     final a = await Answerer.answer(q, r, aiConfig, reading: Engine.interpret(q, now: clock()).dateReading);
@@ -270,6 +289,7 @@ class AppState extends ChangeNotifier {
     history.clear();
     digest = Digest.empty;
     scannedDays.clear();
+    dismissedDays.clear();
     await AnswerCache.clear();
     await _save();
     notifyListeners();

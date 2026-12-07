@@ -25,6 +25,7 @@ Future<void> showBringInSheet(BuildContext context, AppState state, DateTime day
     (SignalKind.app, 'App use'),
     (SignalKind.calendar, 'Calendar'),
   ];
+  var chose = false;
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: h.surface,
@@ -79,6 +80,7 @@ Future<void> showBringInSheet(BuildContext context, AppState state, DateTime day
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               ),
               onPressed: () {
+                chose = true;
                 Navigator.pop(ctx);
                 bringInDay(state, day);
               },
@@ -88,12 +90,21 @@ Future<void> showBringInSheet(BuildContext context, AppState state, DateTime day
           const SizedBox(height: Space.x1),
           SizedBox(
             width: double.infinity,
-            child: TextButton(onPressed: () => Navigator.pop(ctx), child: Text('Not now', style: Txt.body(c: h.muted))),
+            child: TextButton(
+              onPressed: () {
+                chose = true;
+                Navigator.pop(ctx);
+                state.answerAnyway(day);
+              },
+              child: Text('Not now, answer from what\'s there', style: Txt.body(c: h.muted)),
+            ),
           ),
         ]),
       ),
     ),
-  );
+  ).whenComplete(() {
+    if (!chose) state.answerAnyway(day);
+  });
 }
 
 /// Stays on the timeline after "Not now", until the day is brought in.

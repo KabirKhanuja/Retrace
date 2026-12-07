@@ -42,10 +42,6 @@ class _TimelineScreenState extends State<TimelineScreen> {
   final searchCtl = TextEditingController();
   String query = '';
 
-  /// Days the bring-in sheet was already offered for; after that the banner
-  /// on the timeline is enough.
-  final offeredDays = <String>{};
-
   /// Scrolls the timeline; used to bring a freshly arrived answer into view.
   final scroll = ScrollController();
   bool wasAnswering = false;
@@ -120,7 +116,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
     if (!identical(r, shownFor)) {
       shownFor = r;
       final day = r == null ? null : state.dayToBringIn(r);
-      if (day != null && mounted && offeredDays.add(AppState.dayKey(day))) {
+      if (day != null && mounted && !state.dismissedDays.contains(AppState.dayKey(day))) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && identical(state.current, r)) showBringInSheet(context, state, day, r!.signals.length);
         });
