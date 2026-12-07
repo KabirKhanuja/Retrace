@@ -46,3 +46,4 @@ app.*.map.json
 
 # Flutter golden-test failure diffs (regenerated on every mismatch)
 test/failures/
+PPT-format.pdf

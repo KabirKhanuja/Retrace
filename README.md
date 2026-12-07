@@ -60,7 +60,7 @@ For the example question it produces something like this, with every row traceab
 | 08:41 | Left Home | **Recorded** (location history) |
 | 08:41 to 09:12 | Travelled to VIT Pune campus | Worked out, 75% |
 | 09:12 | Arrived at VIT Pune campus | **Recorded** |
-| 10:00 to 10:45 | Final-year project presentation | Planned (calendar) |
+| 10:00 to 10:45 | Project presentation | Planned (calendar) |
 | 10:03 | Recorded a voice note | **Recorded** |
 | ~10:03 | Presentation began | Worked out from the first recording |
 | 10:24 | Friend's photo, EXIF said 04:54 | Conflict: camera clock in UTC, corrected |
