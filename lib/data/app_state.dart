@@ -41,6 +41,15 @@ class AppState extends ChangeNotifier {
   /// Whether the Sources step-by-step guide was finished or skipped.
   bool guideSeen = false;
 
+  /// Language the voice orb listens in: en_IN, hi_IN or mr_IN.
+  String voiceLocale = 'en_IN';
+
+  Future<void> setVoiceLocale(String v) async {
+    voiceLocale = v;
+    notifyListeners();
+    await _save();
+  }
+
   Future<void> setGuideSeen(bool v) async {
     guideSeen = v;
     notifyListeners();
@@ -98,6 +107,7 @@ class AppState extends ChangeNotifier {
           ..clear()
           ..addAll((j['signals'] as List).map((e) => Signal.fromJson(e as Map<String, dynamic>)));
         guideSeen = j['guideSeen'] == true;
+        voiceLocale = j['voice'] as String? ?? 'en_IN';
         aiConfig = AiConfig.fromJson(j['ai'] as Map<String, dynamic>?);
         themeMode = ThemeMode.values.firstWhere((m) => m.name == j['theme'], orElse: () => ThemeMode.light);
         for (final p in (j['places'] as List? ?? const [])) {
@@ -119,6 +129,7 @@ class AppState extends ChangeNotifier {
       'signals': [for (final s in signals) s.toJson()],
       'places': [for (final p in places.places) p.toJson()],
       'guideSeen': guideSeen,
+      'voice': voiceLocale,
       'theme': themeMode.name,
       'ai': aiConfig.toJson(),
     }));

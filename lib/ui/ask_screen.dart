@@ -152,6 +152,7 @@ class _AskScreenState extends State<AskScreen> {
           partialResults: true,
           cancelOnError: false,
           listenMode: ListenMode.dictation,
+          localeId: AppScope.read(context).voiceLocale,
           listenFor: _listenUntil.difference(DateTime.now()),
           pauseFor: const Duration(seconds: 5),
         ),
@@ -228,9 +229,9 @@ class _AskScreenState extends State<AskScreen> {
             : _Range.twoWeeks);
     final caption = switch (mode) {
       BlobMode.listening =>
-        heard.isEmpty ? 'Listening… tap the orb when done' : '"$heard"',
+        heard.isEmpty ? (_voiceLangs.firstWhere((l) => l.$1 == state.voiceLocale, orElse: () => _voiceLangs.first).$3) : '"$heard"',
       BlobMode.thinking => 'Retracing…',
-      BlobMode.idle => 'Touch the orb to talk',
+      BlobMode.idle => 'Touch the orb to talk, in any of these',
     };
 
     return SafeArea(
@@ -355,6 +356,10 @@ class _AskScreenState extends State<AskScreen> {
                       ),
                     ),
                   ),
+                  if (mode == BlobMode.idle) ...[
+                    const SizedBox(height: Space.x2),
+                    _VoiceLangs(value: state.voiceLocale, onChanged: state.setVoiceLocale),
+                  ],
                   const SizedBox(height: Space.x5),
                   ...[
                         if (state.ready && state.signals.isEmpty)
@@ -792,6 +797,49 @@ class _EmptyCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Languages the orb listens in: locale, chip label, and what it says while listening.
+const _voiceLangs = [
+  ('en_IN', 'English', 'Listening… tap the orb when done'),
+  ('hi_IN', 'हिंदी', 'सुन रहा हूँ… बोलकर ऑर्ब दबाएँ'),
+  ('mr_IN', 'मराठी', 'ऐकत आहे… बोलून झाल्यावर ऑर्ब दाबा'),
+];
+
+class _VoiceLangs extends StatelessWidget {
+  const _VoiceLangs({required this.value, required this.onChanged});
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: Space.x2,
+      children: [
+        for (final (id, label, _) in _voiceLangs)
+          Semantics(
+            selected: id == value,
+            button: true,
+            label: 'Speak in $label',
+            child: GestureDetector(
+              onTap: () => onChanged(id),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                decoration: BoxDecoration(
+                  color: id == value ? Brand.orange.withValues(alpha: 0.14) : h.surface,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: id == value ? Brand.orange : h.line, width: 1.4),
+                ),
+                child: Text(label, style: Txt.caption(c: id == value ? const Color(0xFFE2502C) : h.muted)),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
