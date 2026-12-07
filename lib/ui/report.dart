@@ -224,6 +224,13 @@ Future<Uint8List> buildReport(Reconstruction r, {String? summary}) async {
   final longest = r.clusters.isEmpty ? 1 : r.clusters.map((c) => c.end.difference(c.start).inMinutes).reduce((a, b) => a > b ? a : b);
   final day = DateFormat('EEEE d MMMM yyyy').format(r.from);
 
+  final logo = pw.MemoryImage((await rootBundle.load('assets/icon/icon.png')).buffer.asUint8List());
+  pw.Widget mark(double size) => pw.ClipRRect(
+        horizontalRadius: size * 0.24,
+        verticalRadius: size * 0.24,
+        child: pw.Image(logo, width: size, height: size),
+      );
+
   final doc = pw.Document(title: 'Retrace: $day', author: 'Retrace', creator: 'Retrace');
   doc.addPage(pw.MultiPage(
     pageTheme: pw.PageTheme(
@@ -247,6 +254,8 @@ Future<Uint8List> buildReport(Reconstruction r, {String? summary}) async {
         : pw.Padding(
             padding: const pw.EdgeInsets.only(bottom: 14),
             child: pw.Row(children: [
+              mark(12),
+              pw.SizedBox(width: 6),
               pw.Text('RETRACE', style: b(8, c: _indigo, ls: 2)),
               pw.SizedBox(width: 8),
               pw.Text(day, style: t(8, c: _muted)),
@@ -267,7 +276,11 @@ Future<Uint8List> buildReport(Reconstruction r, {String? summary}) async {
       pw.SizedBox(
         height: 180,
         child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-          pw.Text('RETRACE', style: b(9, c: _yellow, ls: 3)),
+          pw.Row(children: [
+            mark(26),
+            pw.SizedBox(width: 9),
+            pw.Text('Retrace', style: b(14, c: _white, ls: -0.2)),
+          ]),
           pw.Spacer(),
           pw.Text(DateFormat('EEEE d MMMM').format(r.from), style: b(28, c: _white, ls: -0.8)),
           pw.SizedBox(height: 4),
