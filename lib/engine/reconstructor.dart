@@ -90,7 +90,7 @@ class Reconstructor {
     final entries = <TimelineEntry>[];
     for (final s in observed) {
       final base = s.timeSource.reliability * (penalty[s.id] ?? 1);
-      final why = StringBuffer('${s.timeSource.label}, from ${s.origin}.');
+      final why = StringBuffer('${_clock(s, s.timeSource)}, from ${s.origin}.');
       if (s.geo != null && s.kind != SignalKind.location) {
         why.write(' Geotagged ${places.describe(s.geo!)}.');
       }
@@ -328,6 +328,16 @@ class Reconstructor {
     );
   }
 
+  /// Clock name for rationale text. An imported document can carry two
+  /// file dates (the save time inside it and the phone's file date) under
+  /// the same source, so those two are named apart.
+  static String _clock(Signal s, TimeSource src, {bool alt = false}) {
+    if (s.kind == SignalKind.document && src == TimeSource.fileModified && s.timeSource == TimeSource.documentMeta) {
+      return 'File date on this phone';
+    }
+    return src.label;
+  }
+
   Signal _reconcileClock(
     Signal s,
     List<Contradiction> out,
@@ -341,7 +351,8 @@ class Reconstructor {
     if (abs <= cfg.clockTolerance) return s;
     final altSrc = s.altTimeSource ?? TimeSource.fileModified;
     final mins = abs.inMinutes;
-    final zoneLike = mins >= 60 && mins <= 14 * 60 && (mins % 15 <= 1 || mins % 15 >= 14);
+    // A document's two dates are a save and a copy, not two camera clocks.
+    final zoneLike = s.kind != SignalKind.document && mins >= 60 && mins <= 14 * 60 && (mins % 15 <= 1 || mins % 15 >= 14);
 
     if (zoneLike) {
       out.add(Contradiction(
@@ -369,9 +380,9 @@ class Reconstructor {
       title: 'Two clocks disagree',
       headline: 'Two clocks on ${s.origin} disagree by ${_dur(abs)}.',
       explanation:
-          '${s.origin}: ${s.timeSource.label} says ${hm(s.time)}, ${altSrc.label} says ${hm(alt)} (${_dur(abs)} apart).',
+          '${s.origin}: ${_clock(s, s.timeSource)} says ${hm(s.time)}, ${_clock(s, altSrc, alt: true)} says ${hm(alt)} (${_dur(abs)} apart).',
       resolution:
-          'Kept the ${kept.label}, the more reliable clock. File dates change when files are copied or edited.',
+          'Kept the ${_clock(s, kept, alt: !keepPrimary)}, the more reliable clock. File dates change when files are copied or edited.',
       signalIds: [s.id],
     ));
     penalty[s.id] = 0.6;

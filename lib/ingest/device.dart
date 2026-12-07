@@ -73,13 +73,33 @@ class Device {
             kind: SignalKind.app,
             time: begin,
             end: end,
-            title: '$app for ${_mins(end.difference(begin))}',
-            detail: e['package'] as String?,
+            title: appAction(app, e['package'] as String?),
+            detail: _mins(end.difference(begin)),
             timeSource: TimeSource.usageStats,
             origin: 'Screen time',
           );
         }(),
     ];
+  }
+
+  /// What opening an app most likely means, by app name or package.
+  /// Phrased as what screen time shows (the app was open), not as an outcome.
+  static const _appPurpose = <(String, String)>[
+    (r'slides|powerpoint|keynote|wps|presentation', 'Opened a presentation in'),
+    (r'sheets|excel|spreadsheet', 'Opened a spreadsheet in'),
+    (r'docs|word|notion|acrobat|pdf|drive|onedrive', 'Opened a document in'),
+    (r'meet|zoom|teams|tachyon|webex', 'Joined a call on'),
+    (r'maps|waze', 'Checked directions in'),
+    (r'uber|ubercab|ola|olacabs|rapido', 'Looked for a ride on'),
+  ];
+
+  /// "Opened a presentation in Google Slides", "Opened PhonePe".
+  static String appAction(String app, [String? package]) {
+    final words = '$app ${package ?? ''}'.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ');
+    for (final (pattern, verb) in _appPurpose) {
+      if (RegExp('\\b($pattern)\\b').hasMatch(words)) return '$verb $app';
+    }
+    return 'Opened $app';
   }
 
   static String _mins(Duration d) {

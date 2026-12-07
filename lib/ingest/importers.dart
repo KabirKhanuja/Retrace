@@ -7,6 +7,7 @@ import 'package:photo_manager/photo_manager.dart';
 import '../data/app_state.dart';
 import '../model/signal.dart';
 import 'device.dart';
+import 'doc_text.dart';
 import 'parsers.dart';
 
 /// Device-side importers. Each one reads local files or the media library,
@@ -148,23 +149,28 @@ class Importers {
         return state.add(t.signals, newPlaces: t.places);
       });
 
-  /// Documents carry only a file date, which copying can change. They are
-  /// stored with the lowest clock reliability and say so on the timeline.
+  /// Documents are read on the phone for a title, a short snippet and the
+  /// save time written inside them (Office properties, PDF Info). That time
+  /// is preferred over the file date, which copying changes; the file date
+  /// stays as the second clock. Both keep the lowest clock reliability.
   Future<int?> documents() => state.run('Document import', () async {
         final files = await FilePicker.pickFiles(type: FileType.any);
         final out = <Signal>[];
         for (final f in files) {
           final stamp = Parsers.stampInName(f.name);
           final modified = await f.xFile.lastModified();
+          final size = f.lengthSync();
+          final doc = size != null && DocText.worthReading(f.name, size) ? DocText.read(f.name, await f.readAsBytes()) : null;
+          final inner = doc?.time;
           out.add(Signal(
             id: 'doc-${DateTime.now().microsecondsSinceEpoch}-${out.length}',
             kind: SignalKind.document,
-            time: stamp ?? modified,
-            title: 'Saved ${f.name}',
-            detail: _size(f.lengthSync()),
-            timeSource: stamp != null ? TimeSource.filenameStamp : TimeSource.fileModified,
-            altTime: stamp != null ? modified : null,
-            altTimeSource: stamp != null ? TimeSource.fileModified : null,
+            time: stamp ?? inner ?? modified,
+            title: doc?.headline ?? 'Saved ${f.name}',
+            detail: doc?.snippet ?? _size(size),
+            timeSource: stamp != null ? TimeSource.filenameStamp : (inner != null ? TimeSource.documentMeta : TimeSource.fileModified),
+            altTime: stamp != null || inner != null ? modified : null,
+            altTimeSource: stamp != null || inner != null ? TimeSource.fileModified : null,
             origin: f.name,
           ));
         }

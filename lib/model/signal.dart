@@ -49,6 +49,8 @@ enum TimeSource {
   usageStats,
   locationHistory,
   calendar,
+  documentMeta,
+  smsReceived,
   fileModified,
 }
 
@@ -63,6 +65,8 @@ extension TimeSourceX on TimeSource {
         TimeSource.usageStats => 0.96,
         TimeSource.locationHistory => 0.9,
         TimeSource.calendar => 0.55,
+        TimeSource.documentMeta => 0.7,
+        TimeSource.smsReceived => 0.97,
         TimeSource.fileModified => 0.5,
       };
 
@@ -75,6 +79,8 @@ extension TimeSourceX on TimeSource {
         TimeSource.usageStats => 'Android screen time',
         TimeSource.locationHistory => 'Location history',
         TimeSource.calendar => 'Calendar (scheduled time)',
+        TimeSource.documentMeta => 'Save time inside the document',
+        TimeSource.smsReceived => 'Time the text arrived',
         TimeSource.fileModified => 'File modified date',
       };
 }
