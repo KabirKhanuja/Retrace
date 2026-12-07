@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../main.dart';
 import '../model/signal.dart';
 import '../theme/tokens.dart';
+import 'ai_settings_screen.dart';
 import 'tour.dart';
 import 'widgets/kit.dart';
 
@@ -82,6 +83,16 @@ class SettingsScreen extends StatelessWidget {
                 (value: ThemeMode.system, label: 'System', count: null, tone: null),
               ],
             ),
+            section('Answers'),
+            Group(children: [
+              row(
+                icon: Icons.auto_awesome_outlined,
+                tone: Brand.indigo,
+                title: 'Answer engine',
+                sub: aiModeLabel(state.aiConfig),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AiSettingsScreen())),
+              ),
+            ]),
             section('Guides'),
             Group(children: [
               row(
