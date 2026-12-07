@@ -378,6 +378,9 @@ class ExperienceGraph {
   /// Time runs left to right, or top to bottom on a tall screen.
   bool vertical = false;
 
+  /// True when moments wrap into more than one lane.
+  bool wrapped = false;
+
   /// Points the time axis down (tall screens) or across, and starts over.
   void orient({required bool vertical}) {
     if (vertical == this.vertical) return;
@@ -391,15 +394,23 @@ class ExperienceGraph {
   void _seed() {
     final rnd = math.Random(26);
     final m = momentCount;
-    const spacing = 250.0;
+    // Short days run in one line along the time axis. Longer days wrap into
+    // a zigzag (left to right, then right to left) so the whole day fits on
+    // one screen instead of a long scroll.
+    final lanes = vertical ? (m <= 4 ? 1 : (m <= 9 ? 2 : 3)) : (m <= 8 ? 1 : (m <= 16 ? 2 : 3));
+    final rows = (m / lanes).ceil();
+    const along = 230.0, across = 280.0;
     for (var i = 0; i < m; i++) {
       final n = nodes[i];
-      final along = (i - (m - 1) / 2) * spacing;
-      final across = math.sin(i * 1.3) * 80;
-      n.target = vertical ? Offset(across, along) : Offset(along, across * 0.6);
+      final row = i ~/ lanes;
+      final col = row.isEven ? i % lanes : lanes - 1 - i % lanes;
+      final a = (row - (rows - 1) / 2) * along;
+      final c = lanes == 1 ? math.sin(i * 1.3) * 80 : (col - (lanes - 1) / 2) * across + math.sin(i * 1.3) * 30;
+      n.target = vertical ? Offset(c, a) : Offset(a, c * 0.6);
       n.pos = n.target;
       n.vel = Offset.zero;
     }
+    wrapped = lanes > 1;
     for (final n in nodes.skip(m)) {
       final a = n.anchor == null ? Offset.zero : nodes[n.anchor!].pos;
       final ang = rnd.nextDouble() * math.pi * 2;
@@ -486,8 +497,11 @@ class ExperienceGraph {
       fx[i] -= a.pos.dx * (vertical ? 0.012 : 0.004);
       fy[i] -= a.pos.dy * (vertical ? 0.004 : 0.012);
       if (a.type == NodeType.moment) {
-        fx[i] += (a.target.dx - a.pos.dx) * (vertical ? 0.01 : 0.05);
-        fy[i] += (a.target.dy - a.pos.dy) * (vertical ? 0.05 : 0.01);
+        // Wrapped days hold their grid on both axes; one-line days only
+        // along time, so moments can drift sideways a little.
+        final across = wrapped ? 0.05 : 0.01;
+        fx[i] += (a.target.dx - a.pos.dx) * (vertical ? across : 0.05);
+        fy[i] += (a.target.dy - a.pos.dy) * (vertical ? 0.05 : across);
       }
       var v = (a.vel + Offset(fx[i], fy[i]) * alpha) * 0.62;
       final speed = v.distance;
@@ -661,7 +675,7 @@ class _ExperienceGraphViewState extends State<ExperienceGraphView> with TickerPr
     final p = widget.padding;
     final avail = Rect.fromLTRB(p.left + 16, p.top + 8, _viewport.width - p.right - 16, _viewport.height - p.bottom - 8);
     if (avail.width <= 0 || avail.height <= 0) return Matrix4.identity();
-    final s = math.min(avail.width / b.width, avail.height / b.height).clamp(0.3, 1.5).toDouble();
+    final s = math.min(avail.width / b.width, avail.height / b.height).clamp(0.15, 1.5).toDouble();
     final c = _origin + b.center;
     return Matrix4.identity()
       ..translateByDouble(avail.center.dx, avail.center.dy, 0, 1)
@@ -744,7 +758,7 @@ class _ExperienceGraphViewState extends State<ExperienceGraphView> with TickerPr
         transformationController: _tc,
         constrained: false,
         boundaryMargin: const EdgeInsets.all(_world),
-        minScale: 0.2,
+        minScale: 0.12,
         maxScale: 3.5,
         panEnabled: _panEnabled,
         onInteractionStart: (_) {
