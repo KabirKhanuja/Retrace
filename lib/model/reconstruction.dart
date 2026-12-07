@@ -60,7 +60,7 @@ class Contradiction {
   final DateTime time;
   final String title;
 
-  /// One line for a story card, e.g. "Calendar said VIT Pune. GPS said FC Road."
+  /// One line for a story card, e.g. "Calendar said Northgate College. GPS said Market Road."
   final String headline;
   final String explanation;
   final String resolution;

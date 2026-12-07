@@ -153,7 +153,7 @@ class Signal {
   /// Free-text place, e.g. a calendar location or a visit's semantic label.
   final String? place;
 
-  /// What happened, phrased as an action: "Took a photo", "Sent a message to FYP Team".
+  /// What happened, phrased as an action: "Took a photo", "Sent a message to Project Team".
   final String title;
   final String? detail;
   final TimeSource timeSource;

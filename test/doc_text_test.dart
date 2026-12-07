@@ -29,17 +29,17 @@ void main() {
     test('pptx: slide count, first slide title, core modified time', () {
       final bytes = zip({
         'docProps/core.xml': core(modified: '2026-11-26T04:22:08Z'),
-        'ppt/slides/slide1.xml': slide('Final review deck', ['Team FYP &amp; guide', 'VIT Pune']),
+        'ppt/slides/slide1.xml': slide('Final review deck', ['Team &amp; guide', 'Northgate College']),
         'ppt/slides/slide2.xml': slide('Problem', ['Phones forget']),
         'ppt/slides/slide10.xml': slide('Thanks', []),
       });
-      final d = DocText.read('FYP_Final_v7.pptx', bytes)!;
+      final d = DocText.read('Project_Final_v7.pptx', bytes)!;
       expect(d.type, 'Presentation');
       expect(d.title, 'Final review deck');
       expect(d.extent, '3 slides');
       expect(d.headline, 'Presentation: Final review deck (3 slides)');
       expect(d.snippet, contains('Problem'));
-      expect(d.snippet, contains('Team FYP & guide'));
+      expect(d.snippet, contains('Team & guide'));
       expect(d.time!.toUtc(), DateTime.utc(2026, 11, 26, 4, 22, 8));
     });
 

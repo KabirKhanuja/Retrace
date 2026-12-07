@@ -11,7 +11,7 @@ class MediaPart {
   const MediaPart({required this.label, required this.mime, required this.bytes});
 
   /// Text placed just before the media so the model can cite it,
-  /// e.g. "Photo s12 taken 14:14 at VIT Pune campus".
+  /// e.g. "Photo s12 taken 14:14 at Northgate College".
   final String label;
   final String mime;
   final List<int> bytes;

@@ -82,7 +82,7 @@ class DocText {
     }
   }
 
-  /// "FYP_Final_v7.pptx" → "FYP Final v7".
+  /// "Project_Final_v7.pptx" → "Project Final v7".
   static String cleanName(String name) {
     final i = name.lastIndexOf('.');
     final base = (i > 0 ? name.substring(0, i) : name).replaceAll(RegExp(r'[_\-.]+'), ' ');

@@ -204,8 +204,28 @@ class AppState extends ChangeNotifier {
       day = day.subtract(const Duration(days: 7));
     }
     sampleOn = day;
+    scannedDays.add(dayKey(day));
     // build() anchors to the Thursday before the given time.
     return add(SampleDay.build(day.add(const Duration(days: 1, hours: 12))));
+  }
+
+  bool get hasSampleDay => signals.any((s) => s.id.startsWith('demo-'));
+
+  /// Takes the sample day out again, leaving the person's own data alone.
+  Future<void> removeSampleDay() async {
+    final days = {for (final s in signals.where((s) => s.id.startsWith('demo-'))) dayKey(s.time)};
+    signals.removeWhere((s) => s.id.startsWith('demo-'));
+    places.places.removeWhere((p) => SampleDay.places.any((x) => x.name == p.name));
+    scannedDays.removeAll(days);
+    sampleOn = null;
+    if (current != null && current!.signals.keys.any((id) => id.startsWith('demo-'))) {
+      current = null;
+      question = null;
+      answer = null;
+    }
+    await _save();
+    notifyListeners();
+    await refreshDigest();
   }
 
   /// Clock override for tests and screenshots.

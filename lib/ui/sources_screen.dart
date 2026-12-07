@@ -193,12 +193,19 @@ class SourcesScreen extends StatelessWidget {
                   decoration: BoxDecoration(color: Brand.orange.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(12)),
                   child: const Icon(Icons.auto_stories_outlined, size: 20, color: Brand.orange),
                 ),
-                title: Text('Sample day', style: Txt.body(c: h.ink)),
-                subtitle: Text('A presentation day with places, a route and conflicts. Kept apart from your days.', style: Txt.caption(c: h.muted)),
-                trailing: Icon(Icons.chevron_right_rounded, color: h.muted),
+                title: Text(state.hasSampleDay ? 'Remove sample day' : 'Sample day', style: Txt.body(c: h.ink)),
+                subtitle: Text(
+                  state.hasSampleDay
+                      ? 'Takes the example day out. Your own data stays.'
+                      : 'A made-up presentation day with places, a route and conflicts. Kept apart from your days.',
+                  style: Txt.caption(c: h.muted),
+                ),
+                trailing: Icon(state.hasSampleDay ? Icons.remove_circle_outline_rounded : Icons.chevron_right_rounded, color: h.muted),
                 onTap: state.busy != null
                     ? null
-                    : () async {
+                    : state.hasSampleDay
+                        ? state.removeSampleDay
+                        : () async {
                         final n = await state.run('Sample day', state.loadSampleDay);
                         final d = state.sampleOn;
                         if (n == null || d == null) return;

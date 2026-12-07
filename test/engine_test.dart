@@ -46,16 +46,16 @@ void main() {
     TimelineEntry find(String label) => r.entries.firstWhere((e) => e.label.contains(label));
 
     test('focuses on the matching calendar slot', () {
-      expect(r.focusTitle, 'Final-year project presentation');
+      expect(r.focusTitle, 'College project presentation');
       expect(hm(r.from), '08:30');
       expect(hm(r.to), '12:15');
     });
 
     test('arrival and departure are evidence from location history', () {
-      final arrived = find('Arrived at VIT Pune campus');
+      final arrived = find('Arrived at Northgate College');
       expect(arrived.basis, EntryBasis.evidence);
       expect(hm(arrived.time), '09:12');
-      expect(hm(find('Left VIT Pune campus').time), '11:15');
+      expect(hm(find('Left Northgate College').time), '11:15');
     });
 
     test('travel between places is inferred, never evidence', () {
@@ -90,18 +90,18 @@ void main() {
       expect(debrief.confidence, lessThan(0.4));
     });
 
-    test('three events: home, campus, FC Road', () {
-      expect(r.clusters.map((c) => c.place), ['Home, Kothrud', 'VIT Pune campus', 'FC Road']);
+    test('three events: home, college, Market Road', () {
+      expect(r.clusters.map((c) => c.place), ['Home', 'Northgate College', 'Market Road']);
     });
 
     test('local summary states counts without inventing', () {
       final s = LocalNarrator.describe(r);
-      expect(s, contains('VIT Pune campus, 09:12–11:15'));
+      expect(s, contains('Northgate College, 09:12–11:15'));
       expect(s, contains('inferred'));
     });
   });
 
-  test('whole day surfaces the silent gap after FC Road', () {
+  test('whole day surfaces the silent gap after Market Road', () {
     final r = Engine(PlaceBook(SampleDay.places)).answer('last thursday', SampleDay.build(now), now: now);
     expect(r.gaps, isNotEmpty);
     expect(r.gaps.first.start.hour, 12);
@@ -122,12 +122,12 @@ void main() {
   group('Parsers', () {
     test('ics with UTC and local times, all-day skipped', () {
       const ics = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20261126T043000Z\r\nDTEND:20261126T051500Z\r\n'
-          'SUMMARY:Final-year project\r\n  presentation\r\nLOCATION:Seminar Hall 2\\, VIT Pune\r\nEND:VEVENT\r\n'
+          'SUMMARY:College project\r\n  presentation\r\nLOCATION:Seminar Hall 2\\, Northgate College\r\nEND:VEVENT\r\n'
           'BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20261126\r\nSUMMARY:Holiday\r\nEND:VEVENT\r\nEND:VCALENDAR';
       final s = Parsers.ics(ics);
       expect(s, hasLength(1));
-      expect(s.single.title, 'Final-year project presentation');
-      expect(s.single.place, 'Seminar Hall 2, VIT Pune');
+      expect(s.single.title, 'College project presentation');
+      expect(s.single.place, 'Seminar Hall 2, Northgate College');
       expect(s.single.end!.difference(s.single.time), const Duration(minutes: 45));
     });
 
@@ -135,9 +135,9 @@ void main() {
       const txt = '26/11/26, 10:47 am - Kabir: Deck PDF is in the drive\n'
           '[26/11/26, 12:06:10 PM] Aarav: Guide is asking where you are\n'
           'continuation line without a header';
-      final s = Parsers.whatsApp(txt, origin: 'WhatsApp Chat with FYP Team.txt', me: 'Kabir');
+      final s = Parsers.whatsApp(txt, origin: 'WhatsApp Chat with Project Team.txt', me: 'Kabir');
       expect(s, hasLength(2));
-      expect(s[0].title, 'Sent a message in FYP Team');
+      expect(s[0].title, 'Sent a message in Project Team');
       expect(s[0].time, DateTime(2026, 11, 26, 10, 47));
       expect(s[1].time, DateTime(2026, 11, 26, 12, 6, 10));
       expect(s[1].detail, startsWith('Aarav:'));
