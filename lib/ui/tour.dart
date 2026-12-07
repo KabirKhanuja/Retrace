@@ -91,8 +91,9 @@ final _welcome = [
     tab: 0,
     target: TourKeys.askSettings,
     icon: Icons.tune_rounded,
-    title: 'Want the full tour?',
-    body: 'Settings has a guide for every screen, any time.',
+    title: 'Answers and guides',
+    body:
+        'Gemini answers your questions out of the box. To use your own AI key or model, or keep answers on this phone, open Settings, Answers. Every guide lives here too.',
   ),
 ];
 
@@ -118,6 +119,14 @@ final _ask = [
     icon: Icons.mic_rounded,
     title: 'Talk instead',
     body: 'Touch the orb and ask out loud. Touch it again when you are done.',
+  ),
+  TourStep(
+    tab: 0,
+    target: TourKeys.askSettings,
+    icon: Icons.auto_awesome_rounded,
+    title: 'Who answers',
+    body:
+        'Gemini, built in, looks at a few photos and your timeline to answer. Add your own key or model, or keep it all on the phone, in Settings, Answers.',
   ),
   TourStep(
     tab: 0,
