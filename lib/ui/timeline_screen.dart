@@ -7,6 +7,7 @@ import '../main.dart';
 import '../model/reconstruction.dart';
 import '../model/signal.dart';
 import '../theme/tokens.dart';
+import 'graph_screen.dart';
 import 'report.dart';
 import 'tour.dart';
 import 'widgets/day_strip.dart';
@@ -17,6 +18,7 @@ import 'widgets/timeline_list.dart';
 import 'widgets/day_summary.dart';
 import 'widgets/answer_card.dart';
 import '../ai/answer.dart';
+import '../ingest/sms.dart';
 import '../ingest/device.dart';
 import '../ingest/importers.dart';
 
@@ -266,6 +268,14 @@ class _TimelineScreenState extends State<TimelineScreen> {
                           ],
                         ),
                       ),
+                      if (r.signals.isNotEmpty) ...[
+                        const SizedBox(width: Space.x2),
+                        CircleBtn(
+                          icon: Icons.hub_outlined,
+                          tooltip: 'Experience graph',
+                          onTap: () => GraphScreen.open(context, r, state.places),
+                        ),
+                      ],
                       const SizedBox(width: Space.x2),
                       CircleBtn(
                         key: TourKeys.tlActions,
@@ -537,7 +547,9 @@ class _ReadyPill extends StatelessWidget {
 /// Who appears in the moment's messages: senders of received messages, and "You".
 List<({String name, int n})> _people(Reconstruction r) {
   final counts = <String, int>{};
-  for (final s in r.signals.values.where((s) => s.kind == SignalKind.message)) {
+  // Texts from banks, shops and rides are evidence, not people.
+  final person = RegExp(r'^(Message from|Sent|Received a message|You )');
+  for (final s in r.signals.values.where((s) => s.kind == SignalKind.message && (s.origin != Sms.origin || person.hasMatch(s.title)))) {
     final name = s.title.startsWith('Sent') ? 'You' : (s.detail?.split(':').first.trim() ?? 'Someone');
     counts[name] = (counts[name] ?? 0) + 1;
   }
