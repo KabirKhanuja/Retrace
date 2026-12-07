@@ -16,6 +16,7 @@ import 'widgets/story_cards.dart';
 import 'widgets/timeline_extras.dart';
 import 'widgets/timeline_list.dart';
 import 'widgets/day_summary.dart';
+import 'widgets/graph_entry_card.dart';
 import 'widgets/answer_card.dart';
 import '../ai/answer.dart';
 import '../ingest/sms.dart';
@@ -374,6 +375,13 @@ class _TimelineScreenState extends State<TimelineScreen> {
                     child: DaySummary(r: r, exporting: exporting, onExport: () => _export(r, summary)),
                   ),
                 ),
+                if (r.signals.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(Space.page, Space.x3, Space.page, 0),
+                      child: GraphEntryCard(r: r, onTap: () => GraphScreen.open(context, r, state.places)),
+                    ),
+                  ),
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(Space.page, Space.x4, Space.page, 0),
