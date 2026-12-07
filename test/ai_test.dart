@@ -115,4 +115,16 @@ void main() {
     expect(day('kal kya kiya maine'), DateTime(2026, 12, 6));
     expect(QueryParser.parse('kalyani nagar trip', now).dateFound, isFalse);
   });
+
+  test('dates written in other common ways', () {
+    final now = DateTime(2026, 12, 7, 23);
+    DateTime day(String q) => QueryParser.parse(q, now).from;
+    expect(day('what happened on 3rd of December'), DateTime(2026, 12, 3));
+    expect(day('what did I do on the 3rd of Dec'), DateTime(2026, 12, 3));
+    expect(day('December the 5th'), DateTime(2026, 12, 5));
+    expect(day('what happened on 3/12'), DateTime(2026, 12, 3));
+    expect(day('photos from 05-12-2026'), DateTime(2026, 12, 5));
+    expect(day('what did I do on the 5th'), DateTime(2026, 12, 5));
+    expect(day('what happened on the 20th'), DateTime(2026, 11, 20));
+  });
 }

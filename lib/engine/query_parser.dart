@@ -114,10 +114,17 @@ class QueryParser {
     }
 
     if (day == null) {
-      final a = RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:,?\s+(\d{4}))?')
+      // "3 Dec", "3rd of December", "the 3rd of Dec, 2026"
+      final a = RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:,?\s+(\d{4}))?')
           .firstMatch(q);
-      final b = RegExp(r'\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4}))?')
+      // "Dec 3", "December the 3rd, 2026"
+      final b = RegExp(r'\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4}))?')
           .firstMatch(q);
+      // "3/12", "03-12-2026", "3.12.26": day first, as written in India.
+      final c = RegExp(r'\b(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?\b').firstMatch(q);
+      // "on the 3rd", "the 5th": this month, or last month if still ahead.
+      final e = RegExp(r'\b(?:on\s+)?the\s+(\d{1,2})(st|nd|rd|th)\b').firstMatch(q) ??
+          RegExp(r'\bon\s+(\d{1,2})(st|nd|rd|th)\b').firstMatch(q);
       int? d, mo, yr;
       if (a != null) {
         d = int.parse(a.group(1)!);
@@ -127,6 +134,19 @@ class QueryParser {
         d = int.parse(b.group(2)!);
         mo = _months.indexOf(b.group(1)!) + 1;
         yr = int.tryParse(b.group(3) ?? '');
+      } else if (c != null && int.parse(c.group(2)!) >= 1 && int.parse(c.group(2)!) <= 12) {
+        d = int.parse(c.group(1)!);
+        mo = int.parse(c.group(2)!);
+        final y = int.tryParse(c.group(3) ?? '');
+        yr = y == null ? null : (y < 100 ? 2000 + y : y);
+      } else if (e != null) {
+        d = int.parse(e.group(1)!);
+        mo = now.month;
+        if (d > now.day) {
+          final prev = DateTime(now.year, now.month - 1, 1);
+          mo = prev.month;
+          if (prev.year != now.year) yr = prev.year;
+        }
       }
       if (d != null && mo != null && d >= 1 && d <= 31) {
         DateTime candidate;
