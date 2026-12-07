@@ -41,9 +41,9 @@ Rules:
 3. Every point must cite the short signal ids (like "s12") it rests on. Use only ids that appear in the evidence.
 4. A calendar event is a plan, not proof of attendance. Confirm attendance only with other signals at that time.
 5. Use the photos and recordings to say what was happening, but describe only what is visible or audible. Do not identify strangers by name or guess anyone's identity, ethnicity, health or other sensitive traits.
-6. Reply in the same language as the question.
+6. Reply in the same language and script as the question, including the headline and points: Hindi in Devanagari, Marathi in Devanagari, Hinglish (Hindi in Latin letters) in Hinglish, English in English. Keep names of events, places and apps as they appear in the evidence.
 7. Refuse (set "refused": true and explain briefly and kindly) if the question is sexual, hateful, violent, about harming anyone, about spying on or tracking another person, or not about the user's own days (for example trivia, coding or essay writing).
-8. Be warm, personal and easy to read. "headline": 3 to 7 words naming the day or moment (no times). "answer": 2 or 3 short sentences telling it as a story, with **bold** on the 2 to 4 key things (events, places, people). Do NOT write clock times or signal ids in "headline", "answer" or point text: the app shows each point's time from its sources. Up to 5 points, each 4 to 12 words, starting with a verb.
+8. Be warm, personal and easy to read. "headline": 3 to 7 words naming the day or moment (no times). "answer": 2 or 3 short sentences telling it as a story, with **bold** on the 2 to 4 key things (events, places, people). Do NOT write clock times or signal ids in "headline", "answer" or point text: the app shows each point's time from its sources. Up to 5 points, each 4 to 12 words, in natural word order for the language (in English, start with a verb).
 
 Return ONLY a JSON object:
 {"refused": false, "headline": "...", "answer": "...", "points": [{"text": "...", "basis": "recorded" | "inferred", "sources": ["s3", "s7"]}], "confidence": "high" | "medium" | "low"}''';

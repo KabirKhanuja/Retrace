@@ -7,6 +7,7 @@ import 'package:lifecache/ai/guardrail.dart';
 import 'package:lifecache/ai/local_answer.dart';
 import 'package:lifecache/ai/prompt.dart';
 import 'package:lifecache/engine/engine.dart';
+import 'package:lifecache/engine/query_parser.dart';
 import 'package:lifecache/engine/place_book.dart';
 import 'package:lifecache/ingest/sample_day.dart';
 import 'package:lifecache/model/reconstruction.dart';
@@ -101,5 +102,17 @@ void main() {
     expect(b.points.single.sources, ['x']);
     expect(b.photosSent, 3);
     expect(b.asSaved.saved, isTrue);
+  });
+
+  test('dates in Hindi, Marathi and Hinglish', () {
+    final now = DateTime(2026, 12, 7, 18); // a Monday
+    DateTime day(String q) => QueryParser.parse(q, now).from;
+    expect(day('5 दिसंबर को मैंने क्या किया?'), DateTime(2026, 12, 5));
+    expect(day('५ दिसंबर'), DateTime(2026, 12, 5));
+    expect(day('कल मैं कहाँ था'), DateTime(2026, 12, 6));
+    expect(day('पिछले गुरुवार क्या हुआ'), DateTime(2026, 12, 3));
+    expect(day('गेल्या शुक्रवारी मी काय केलं'), DateTime(2026, 12, 4));
+    expect(day('kal kya kiya maine'), DateTime(2026, 12, 6));
+    expect(QueryParser.parse('kalyani nagar trip', now).dateFound, isFalse);
   });
 }

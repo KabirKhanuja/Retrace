@@ -40,8 +40,43 @@ class QueryParser {
     'before', 'after', 'week', 'reconstruct', 'is', 'it', 'go', 'went', 'whole',
   };
 
+  /// Hindi, Marathi and Hinglish date words, read as their English form so
+  /// "5 दिसंबर", "पिछले गुरुवार" or "kal" find the right day.
+  static const _local = {
+    // Phrases first (longer before shorter).
+    'पिछले हफ्ते': 'last week', 'पिछले हफ़्ते': 'last week', 'पिछले सप्ताह': 'last week', 'मागच्या आठवड्यात': 'last week',
+    'गेल्या आठवड्यात': 'last week', 'pichle hafte': 'last week',
+    'परसों': 'day before yesterday', 'परवा': 'day before yesterday', 'parso': 'day before yesterday', 'parson': 'day before yesterday',
+    'आज': 'today', 'aaj': 'today',
+    'कल': 'yesterday', 'काल': 'yesterday', 'kal': 'yesterday',
+    'पिछले': 'last', 'पिछला': 'last', 'पिछली': 'last', 'मागच्या': 'last', 'गेल्या': 'last', 'pichle': 'last', 'pichhle': 'last',
+    // Weekdays (Marathi forms like गुरुवारी contain the Hindi word).
+    'सोमवार': 'monday', 'मंगलवार': 'tuesday', 'मंगळवार': 'tuesday', 'बुधवार': 'wednesday', 'गुरुवार': 'thursday',
+    'बृहस्पतिवार': 'thursday', 'शुक्रवार': 'friday', 'शनिवार': 'saturday', 'रविवार': 'sunday',
+    // Months.
+    'जनवरी': 'jan', 'जानेवारी': 'jan', 'फ़रवरी': 'feb', 'फरवरी': 'feb', 'फेब्रुवारी': 'feb', 'मार्च': 'mar',
+    'अप्रैल': 'apr', 'एप्रिल': 'apr', 'मई': 'may', 'मे': 'may', 'जून': 'jun', 'जुलाई': 'jul', 'जुलै': 'jul',
+    'अगस्त': 'aug', 'ऑगस्ट': 'aug', 'सितंबर': 'sep', 'सितम्बर': 'sep', 'सप्टेंबर': 'sep',
+    'अक्टूबर': 'oct', 'अक्तूबर': 'oct', 'ऑक्टोबर': 'oct', 'नवंबर': 'nov', 'नवम्बर': 'nov', 'नोव्हेंबर': 'nov',
+    'दिसंबर': 'dec', 'दिसम्बर': 'dec', 'डिसेंबर': 'dec',
+  };
+
+  static String _toEnglish(String q) {
+    var out = q.replaceAllMapped(RegExp('[०-९]'), (m) => '${m[0]!.codeUnitAt(0) - 0x0966}');
+    for (final e in _local.entries) {
+      final latin = RegExp(r'^[a-z ]+$').hasMatch(e.key);
+      // Latin words must stand alone ("kal" is not "kalyani"); Devanagari has
+      // no ASCII word boundary, so match on spaces and punctuation.
+      final re = latin
+          ? RegExp('\\b${e.key}\\b')
+          : RegExp('(^|[\\s,.?!])${e.key}(?=\$|[\\s,.?!]|ी|ला|ची|च्या|को|में)');
+      out = out.replaceAllMapped(re, (m) => latin ? ' ${e.value} ' : '${m[1]} ${e.value} ');
+    }
+    return out;
+  }
+
   static ParsedQuery parse(String query, DateTime now) {
-    final q = query.toLowerCase();
+    final q = _toEnglish(query.toLowerCase());
     final today = DateTime(now.year, now.month, now.day);
     DateTime? day;
     DateTime? rangeEnd;
