@@ -12,6 +12,7 @@ import '../ai/answerer.dart';
 import '../engine/engine.dart';
 import 'digest.dart';
 import '../engine/place_book.dart';
+import '../ingest/device.dart';
 import '../ingest/sample_day.dart';
 import '../model/reconstruction.dart';
 import '../model/signal.dart';
@@ -40,6 +41,29 @@ class AppState extends ChangeNotifier {
 
   /// Whether the Sources step-by-step guide was finished or skipped.
   bool guideSeen = false;
+
+  /// Days whose phone data was brought in with a day scan (yyyy-mm-dd).
+  final scannedDays = <String>{};
+
+  static String dayKey(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Future<void> markScanned(DateTime day) async {
+    scannedDays.add(dayKey(day));
+    await _save();
+  }
+
+  /// The asked day, when Retrace should offer to bring in that day's phone
+  /// data: a single past day, not scanned yet, with no photos on file.
+  DateTime? dayToBringIn(Reconstruction r) {
+    if (!persist || !Device.android) return null;
+    final day = DateTime(r.from.year, r.from.month, r.from.day);
+    if (r.to.difference(r.from) > const Duration(days: 2)) return null;
+    if (day.isAfter(clock())) return null;
+    if (scannedDays.contains(dayKey(day))) return null;
+    final hasPhotos = signals.any((s) =>
+        (s.kind == SignalKind.photo || s.kind == SignalKind.screenshot) && !s.time.isBefore(r.from) && s.time.isBefore(r.to));
+    return hasPhotos ? null : day;
+  }
 
   /// Language the voice orb listens in: en_IN, hi_IN or mr_IN.
   String voiceLocale = 'en_IN';
@@ -108,6 +132,7 @@ class AppState extends ChangeNotifier {
           ..addAll((j['signals'] as List).map((e) => Signal.fromJson(e as Map<String, dynamic>)));
         guideSeen = j['guideSeen'] == true;
         voiceLocale = j['voice'] as String? ?? 'en_IN';
+        scannedDays.addAll([for (final d in (j['scanned'] as List? ?? const [])) d.toString()]);
         aiConfig = AiConfig.fromJson(j['ai'] as Map<String, dynamic>?);
         themeMode = ThemeMode.values.firstWhere((m) => m.name == j['theme'], orElse: () => ThemeMode.light);
         for (final p in (j['places'] as List? ?? const [])) {
@@ -130,6 +155,7 @@ class AppState extends ChangeNotifier {
       'places': [for (final p in places.places) p.toJson()],
       'guideSeen': guideSeen,
       'voice': voiceLocale,
+      'scanned': scannedDays.toList(),
       'theme': themeMode.name,
       'ai': aiConfig.toJson(),
     }));
@@ -230,6 +256,7 @@ class AppState extends ChangeNotifier {
     answering = false;
     history.clear();
     digest = Digest.empty;
+    scannedDays.clear();
     await AnswerCache.clear();
     await _save();
     notifyListeners();
