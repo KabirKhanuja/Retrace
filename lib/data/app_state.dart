@@ -5,6 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode, Brightness;
 import 'package:path_provider/path_provider.dart';
 
+import '../ai/ai_config.dart';
+import '../ai/answer_cache.dart';
+import '../ai/answer.dart';
+import '../ai/answerer.dart';
 import '../engine/engine.dart';
 import 'digest.dart';
 import '../engine/place_book.dart';
@@ -94,6 +98,7 @@ class AppState extends ChangeNotifier {
           ..clear()
           ..addAll((j['signals'] as List).map((e) => Signal.fromJson(e as Map<String, dynamic>)));
         guideSeen = j['guideSeen'] == true;
+        aiConfig = AiConfig.fromJson(j['ai'] as Map<String, dynamic>?);
         themeMode = ThemeMode.values.firstWhere((m) => m.name == j['theme'], orElse: () => ThemeMode.light);
         for (final p in (j['places'] as List? ?? const [])) {
           places.add(NamedPlace.fromJson(p as Map<String, dynamic>));
@@ -115,6 +120,7 @@ class AppState extends ChangeNotifier {
       'places': [for (final p in places.places) p.toJson()],
       'guideSeen': guideSeen,
       'theme': themeMode.name,
+      'ai': aiConfig.toJson(),
     }));
   }
 
@@ -153,6 +159,7 @@ class AppState extends ChangeNotifier {
     reconstructing = true;
     reconstructError = null;
     notifyListeners();
+    answer = null;
     try {
       current = await compute(_reconstruct, _Job(q, List.of(signals), List.of(places.places), clock()));
     } catch (e) {
@@ -162,6 +169,29 @@ class AppState extends ChangeNotifier {
       reconstructing = false;
       notifyListeners();
     }
+    final r = current;
+    if (r == null) return;
+    answering = true;
+    notifyListeners();
+    final a = await Answerer.answer(q, r, aiConfig, reading: Engine.interpret(q, now: clock()).dateReading);
+    // A newer question may have been asked meanwhile.
+    if (!identical(current, r)) return;
+    answer = a;
+    answering = false;
+    notifyListeners();
+  }
+
+  /// The answer card for [current], and whether it is still being written.
+  Answer? answer;
+  bool answering = false;
+
+  /// Which model answers questions. See [AiConfig].
+  AiConfig aiConfig = const AiConfig();
+
+  Future<void> setAiConfig(AiConfig c) async {
+    aiConfig = c;
+    notifyListeners();
+    await _save();
   }
 
   Future<void> setTheme(ThemeMode m) async {
@@ -185,8 +215,11 @@ class AppState extends ChangeNotifier {
     places.places.clear();
     current = null;
     question = null;
+    answer = null;
+    answering = false;
     history.clear();
     digest = Digest.empty;
+    await AnswerCache.clear();
     await _save();
     notifyListeners();
   }

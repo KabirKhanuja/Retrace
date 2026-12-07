@@ -53,7 +53,7 @@ class LocalNarrator implements Narrator {
 /// Optional cloud summary. Sends the derived timeline as text — never photos,
 /// audio or files — and instructs the model not to add facts.
 class GeminiNarrator implements Narrator {
-  GeminiNarrator({required this.apiKey, this.model = 'gemini-2.5-flash', http.Client? client})
+  GeminiNarrator({required this.apiKey, this.model = 'gemini-3.5-flash', http.Client? client})
       : _client = client ?? http.Client();
 
   final String apiKey;
