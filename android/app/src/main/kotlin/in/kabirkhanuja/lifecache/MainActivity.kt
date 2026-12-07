@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.content.ContentUris
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
+import android.provider.Telephony
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -22,10 +23,13 @@ import io.flutter.plugin.common.MethodChannel
  * Small native bridge:
  *  - events: reads the phone's calendar provider (Google Calendar and any
  *    other synced account) for a time range, after asking READ_CALENDAR.
+ *  - sms: texts in the inbox and sent box for a time range, after asking
+ *    READ_SMS. Only raw rows go back; Dart decides what is worth keeping.
  *  - hasMapsKey: whether a Google Maps key was baked into this build.
  */
 class MainActivity : FlutterActivity() {
     private var pending: Pair<MethodCall, MethodChannel.Result>? = null
+    private var pendingSms: Pair<MethodCall, MethodChannel.Result>? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -62,6 +66,14 @@ class MainActivity : FlutterActivity() {
                         requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), 41)
                     }
                 }
+                "sms" -> {
+                    if (checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED) {
+                        sms(call, result)
+                    } else {
+                        pendingSms = call to result
+                        requestPermissions(arrayOf(Manifest.permission.READ_SMS), 42)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -69,6 +81,16 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, permissions, grants)
+        if (code == 42) {
+            val (call, result) = pendingSms ?: return
+            pendingSms = null
+            if (grants.isNotEmpty() && grants[0] == PackageManager.PERMISSION_GRANTED) {
+                sms(call, result)
+            } else {
+                result.error("no_access", "SMS access was not granted.", null)
+            }
+            return
+        }
         if (code != 41) return
         val (call, result) = pending ?: return
         pending = null
@@ -209,5 +231,37 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) {
             result.error("read", e.message, null)
         }
+    }
+
+    /**
+     * Inbox and sent texts between from and to, newest first, capped at 3000.
+     * Read off the main thread; message bodies are never logged.
+     */
+    private fun sms(call: MethodCall, result: MethodChannel.Result) {
+        val from = (call.argument<Number>("from") ?: 0).toLong()
+        val to = (call.argument<Number>("to") ?: System.currentTimeMillis()).toLong()
+        Thread {
+            val out = ArrayList<Map<String, Any?>>()
+            try {
+                val cols = arrayOf(Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.TYPE)
+                val where = "${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.DATE} <= ? AND ${Telephony.Sms.TYPE} IN (" +
+                    "${Telephony.Sms.MESSAGE_TYPE_INBOX}, ${Telephony.Sms.MESSAGE_TYPE_SENT})"
+                contentResolver.query(Telephony.Sms.CONTENT_URI, cols, where, arrayOf(from.toString(), to.toString()),
+                    "${Telephony.Sms.DATE} DESC")?.use { c ->
+                    while (c.moveToNext() && out.size < 3000) {
+                        out.add(mapOf(
+                            "id" to c.getLong(0).toString(),
+                            "address" to c.getString(1),
+                            "body" to c.getString(2),
+                            "date" to c.getLong(3),
+                            "type" to c.getInt(4),
+                        ))
+                    }
+                }
+                runOnUiThread { result.success(out) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("read", e.javaClass.simpleName, null) }
+            }
+        }.start()
     }
 }

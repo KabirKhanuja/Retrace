@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../ingest/device.dart';
 import '../ingest/importers.dart';
 import '../ingest/sample_day.dart';
+import '../ingest/sms.dart';
 import '../main.dart';
 import '../model/signal.dart';
 import '../theme/tokens.dart';
@@ -86,6 +88,28 @@ class SourcesScreen extends StatelessWidget {
       if (pick == 1 && context.mounted) await showVoiceNoteSheet(context, state);
     }
 
+    /// Texts from the last 60 days. A refused permission is a calm note, not an error.
+    Future<void> texts() async {
+      var refused = false;
+      final n = await state.run('SMS import', () async {
+        final now = state.clock();
+        try {
+          return await state.add(await Sms.read(now.subtract(const Duration(days: 60)), now));
+        } on PlatformException catch (e) {
+          if (e.code != 'no_access') rethrow;
+          refused = true;
+          return 0;
+        }
+      });
+      if (!context.mounted) return;
+      if (refused) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('SMS access was not allowed. You can allow it in Settings any time.')));
+      } else {
+        await report(Future.value(n), 'texts');
+      }
+    }
+
+    const smsHint = 'Payments, orders and rides, no promotions';
     final rows = <(SignalKind, String, String, VoidCallback?)>[
       (SignalKind.photo, 'Camera roll, with time and place', 'Scan', scanPhotos),
       (SignalKind.screenshot, 'Found when photos are scanned', '', null),
@@ -95,7 +119,8 @@ class SourcesScreen extends StatelessWidget {
           : (SignalKind.calendar, '.ics export from any calendar', 'Import', () => report(im.calendarFile(), 'events')),
       (SignalKind.location, 'Timeline export from phone Settings', 'Import', () => report(im.locationHistory(), 'location records')),
       if (Device.android) (SignalKind.app, 'Which apps you used, and when', 'Import', () => report(im.screenTime(), 'app sessions')),
-      (SignalKind.message, 'WhatsApp chat export', 'Import', chat),
+      (SignalKind.message, 'Chat export file, without media', 'Import', chat),
+      if (Device.android) (SignalKind.message, smsHint, 'Connect', texts),
       (SignalKind.document, 'Any file, dated by when it was saved', 'Add', () => report(im.documents(), 'documents')),
     ];
 
@@ -129,10 +154,22 @@ class SourcesScreen extends StatelessWidget {
           ],
           Group(children: [
             for (final (kind, hint, action, onTap) in rows)
-              KeyedSubtree(
-                key: _tourKey[kind],
-                child: _SourceRow(kind: kind, hint: hint, signals: by[kind]!, action: action, onTap: state.busy == null ? onTap : null),
-              ),
+              () {
+                // Chats and texts share a kind; the SMS row is told apart by its import.
+                final sms = kind == SignalKind.message && hint == smsHint;
+                final signals = kind == SignalKind.message ? by[kind]!.where((s) => (s.origin == Sms.origin) == sms).toList() : by[kind]!;
+                return KeyedSubtree(
+                  key: sms ? null : _tourKey[kind],
+                  child: _SourceRow(
+                    kind: kind,
+                    title: sms ? 'Text messages' : (kind == SignalKind.message ? 'WhatsApp chats' : null),
+                    hint: hint,
+                    signals: signals,
+                    action: action,
+                    onTap: state.busy == null ? onTap : null,
+                  ),
+                );
+              }(),
           ]),
           const SizedBox(height: Space.x3),
           Padding(
@@ -184,8 +221,11 @@ final _tourKey = <SignalKind, GlobalKey>{
 };
 
 class _SourceRow extends StatelessWidget {
-  const _SourceRow({required this.kind, required this.hint, required this.signals, required this.action, this.onTap});
+  const _SourceRow({required this.kind, required this.hint, required this.signals, required this.action, this.title, this.onTap});
   final SignalKind kind;
+
+  /// Row name when it differs from the kind, e.g. chats and texts.
+  final String? title;
   final String hint;
   final List<Signal> signals;
   final String action;
@@ -210,7 +250,7 @@ class _SourceRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(kind.plural, style: Txt.body(c: h.ink)),
+                Text(title ?? kind.plural, style: Txt.body(c: h.ink)),
                 Text(sub, style: Txt.caption(c: h.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
               ],
             ),

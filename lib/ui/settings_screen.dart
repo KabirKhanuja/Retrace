@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../ingest/device.dart';
+import '../ingest/sms.dart';
 import '../main.dart';
 import '../model/signal.dart';
 import '../theme/tokens.dart';
@@ -53,12 +55,16 @@ class SettingsScreen extends StatelessWidget {
           trailing: trailing ?? (onTap == null ? null : Icon(Icons.chevron_right_rounded, color: h.muted)),
         );
 
+    // Chats and texts share a kind, so they are counted by origin.
+    final msgs = by[SignalKind.message]!;
+    final sms = msgs.where((s) => s.origin == Sms.origin).toList();
     final connected = [
-      (SignalKind.photo, 'Photos'),
-      (SignalKind.calendar, 'Calendars on this phone'),
-      (SignalKind.location, 'Location history'),
-      (SignalKind.message, 'WhatsApp chats'),
-      (SignalKind.voice, 'Voice notes'),
+      (SignalKind.photo, 'Photos', by[SignalKind.photo]!, null),
+      (SignalKind.calendar, 'Calendars on this phone', by[SignalKind.calendar]!, null),
+      (SignalKind.location, 'Location history', by[SignalKind.location]!, null),
+      (SignalKind.message, 'WhatsApp chats', msgs.where((s) => s.origin != Sms.origin).toList(), null),
+      if (Device.android || sms.isNotEmpty) (SignalKind.message, 'Text messages (SMS)', sms, 'texts'),
+      (SignalKind.voice, 'Voice notes', by[SignalKind.voice]!, null),
     ];
 
     return Scaffold(
@@ -126,13 +132,13 @@ class SettingsScreen extends StatelessWidget {
             ]),
             section('Connected on this phone'),
             Group(children: [
-              for (final (k, name) in connected)
+              for (final (k, name, list, unit) in connected)
                 row(
                   icon: kindStyle(k).icon,
                   tone: kindStyle(k).color,
                   title: name,
-                  sub: by[k]!.isEmpty ? 'Not added yet' : '${by[k]!.length} ${k.plural.toLowerCase()}',
-                  trailing: by[k]!.isEmpty
+                  sub: list.isEmpty ? 'Not added yet' : '${list.length} ${unit ?? k.plural.toLowerCase()}',
+                  trailing: list.isEmpty
                       ? Icon(Icons.add_circle_outline_rounded, color: h.muted)
                       : const Icon(Icons.check_circle_rounded, color: Brand.indigo),
                   onTap: () => Navigator.pop(context, const OpenSources()),
