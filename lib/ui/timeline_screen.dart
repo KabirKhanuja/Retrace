@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../data/app_state.dart';
 import '../engine/engine.dart';
 import '../engine/narrator.dart';
 import '../main.dart';
@@ -15,6 +16,7 @@ import 'widgets/kit.dart';
 import 'widgets/story_cards.dart';
 import 'widgets/timeline_extras.dart';
 import 'widgets/timeline_list.dart';
+import 'widgets/bring_in.dart';
 import 'widgets/day_summary.dart';
 import 'widgets/graph_entry_card.dart';
 import 'widgets/answer_card.dart';
@@ -39,6 +41,10 @@ class _TimelineScreenState extends State<TimelineScreen> {
   bool exporting = false;
   final searchCtl = TextEditingController();
   String query = '';
+
+  /// Days the bring-in sheet was already offered for; after that the banner
+  /// on the timeline is enough.
+  final offeredDays = <String>{};
 
   /// Scrolls the timeline; used to bring a freshly arrived answer into view.
   final scroll = ScrollController();
@@ -113,6 +119,12 @@ class _TimelineScreenState extends State<TimelineScreen> {
     _watchAnswer(state.answering, state.answer != null);
     if (!identical(r, shownFor)) {
       shownFor = r;
+      final day = r == null ? null : state.dayToBringIn(r);
+      if (day != null && mounted && offeredDays.add(AppState.dayKey(day))) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && identical(state.current, r)) showBringInSheet(context, state, day, r!.signals.length);
+        });
+      }
       filter = Filter.all;
       searching = false;
       query = '';
@@ -334,6 +346,17 @@ class _TimelineScreenState extends State<TimelineScreen> {
                   child: Text(r.focusTitle != null ? 'Matched to your calendar for ${parsed.dateReading}' : 'Read as ${parsed.dateReading}', style: Txt.caption(c: h.muted)),
                 ),
               ),
+              if (query.isEmpty && state.dayToBringIn(r) != null)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x3),
+                    child: BringInBanner(
+                      day: state.dayToBringIn(r)!,
+                      busy: state.busy != null,
+                      onTap: () => bringInDay(state, state.dayToBringIn(r)!),
+                    ),
+                  ),
+                ),
               if (query.isEmpty && (state.answering || state.answer != null))
                 SliverToBoxAdapter(
                   child: Padding(
